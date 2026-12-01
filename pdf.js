@@ -864,8 +864,9 @@
   }
 
   /* ---------- ícones vetoriais (grade de 24, traço arredondado) ---------- */
-  const ICONES_LIVRETO = ['consulta', 'exames', 'ultrassom', 'injecao', 'puncao', 'laboratorio', 'transferencia', 'coracao', 'atividade', 'rotina', 'alarme', 'alcool', 'gelo', 'estetica', 'geladeira', 'aviso', 'medicacao', 'telefone', 'mensagem', 'email', 'acompanhante', 'jejum', 'calendario', 'documento'];
+  const ICONES_LIVRETO = ['consulta', 'exames', 'hormonio', 'ultrassom', 'injecao', 'puncao', 'laboratorio', 'biopsia', 'transferencia', 'coracao', 'atividade', 'rotina', 'alarme', 'alcool', 'gelo', 'estetica', 'geladeira', 'aviso', 'medicacao', 'telefone', 'mensagem', 'email', 'acompanhante', 'jejum', 'calendario', 'documento'];
   const ICONE_PALAVRA = [
+    [/^(?!.*transfer).*(congel|vitrific)/, 'gelo'], [/bi[óo]psia|pgt|gen[ée]tic/, 'biopsia'], [/horm[ôo]n|dosage|estradiol|checage/, 'hormonio'],
     [/gatilho|indu[çc][ãa]o (final|da ovula)|esquec|alarme/, 'alarme'], [/ultrass|controle|monitor/, 'ultrassom'], [/pun[çc]|capta|[óo]vulo/, 'puncao'],
     [/transfer|embri/, 'transferencia'], [/beta|gravidez|positivo/, 'coracao'], [/laborat|fertiliza|cultivo/, 'laboratorio'],
     [/estimul|inje|aplica|medica|progesterona|endom|l[úu]tea/, 'injecao'], [/insemina/, 'laboratorio'], [/rela[çc][ãa]o|coito|f[ée]rtil/, 'coracao'],
@@ -909,10 +910,30 @@
       case 'acompanhante': c(9, 7.5, 3.3); arco(9, 20.5, 6.8, 200, 340); c(16.6, 8.6, 2.7); arco(16.6, 20.6, 5.2, 235, 330); break;
       case 'jejum': c(13, 12, 5); l(4, 3, 4, 21); l(2.4, 3, 2.4, 7.4); l(5.6, 3, 5.6, 7.4); arco(4, 7.4, 1.6, 0, 180); l(21, 3, 21, 21); cam([['M', 21, 3], ['C', 23, 5, 23, 9, 21, 10]]); break;
       case 'calendario': rr(3.5, 5, 17, 15.5, 2); l(3.5, 9.5, 20.5, 9.5); l(8, 3, 8, 7); l(16, 3, 16, 7); c(8.5, 14.2, 0.7, 'F'); c(12, 14.2, 0.7, 'F'); c(15.5, 14.2, 0.7, 'F'); break;
+      case 'hormonio': // dois tubos de exame, com níveis diferentes
+        cam([['M', 5.5, 3], ['L', 5.5, 17.6], ['C', 5.5, 19.6, 6.6, 21, 8, 21], ['C', 9.4, 21, 10.5, 19.6, 10.5, 17.6], ['L', 10.5, 3]]); l(4.2, 3, 11.8, 3); l(5.5, 11, 10.5, 11);
+        cam([['M', 13.5, 3], ['L', 13.5, 17.6], ['C', 13.5, 19.6, 14.6, 21, 16, 21], ['C', 17.4, 21, 18.5, 19.6, 18.5, 17.6], ['L', 18.5, 3]]); l(12.2, 3, 19.8, 3); l(13.5, 14.5, 18.5, 14.5); break;
+      case 'biopsia': // embrião com a pipeta de biópsia
+        c(14.6, 14.6, 7.2); c(12.5, 13.2, 2.2); c(16.7, 13.2, 2.2); c(14.6, 17.1, 2.2); l(3, 1.4, 9.5, 8.8); l(1.4, 3, 8.8, 9.5); c(5.6, 5.6, 1, 'F'); break;
       case 'documento': rr(5, 2.5, 14, 19, 2); l(8.5, 8, 15.5, 8); l(8.5, 12, 15.5, 12); l(8.5, 16, 13, 16); break;
       default: c(12, 12, 3, 'F');
     }
     doc.setLineCap('butt'); doc.setLineJoin('miter');
+  }
+  // o mesmo desenho dos ícones do livreto, em SVG, para a tela (prévia das etapas)
+  function iconeSVG(nome) {
+    const f = n => +n.toFixed(2); const partes = []; let d = '';
+    const svg = {
+      setDrawColor() {}, setFillColor() {}, setLineWidth() {}, setLineCap() {}, setLineJoin() {},
+      line(a, b, c, e) { partes.push(`<path d="M${f(a)} ${f(b)}L${f(c)} ${f(e)}"/>`); },
+      moveTo(x, y) { d += `M${f(x)} ${f(y)}`; }, lineTo(x, y) { d += `L${f(x)} ${f(y)}`; },
+      curveTo(a, b, c, e, x, y) { d += `C${f(a)} ${f(b)} ${f(c)} ${f(e)} ${f(x)} ${f(y)}`; }, close() { d += 'Z'; },
+      stroke() { if (d) partes.push(`<path d="${d}"/>`); d = ''; },
+      circle(x, y, r, st) { partes.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}"${st === 'F' ? ' fill="currentColor" stroke="none"' : ''}/>`); },
+      roundedRect(x, y, w, h, rx) { partes.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="${f(rx)}"/>`); }
+    };
+    desenharIcone(svg, nome, 12, 12, 24, [0, 0, 0], 1.6);
+    return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${partes.join('')}</svg>`;
   }
 
   /* ---------- dados do ciclo, já normalizados ---------- */
@@ -935,7 +956,7 @@
     const final = (ci.final || []).filter(f => clean(f.med)).map(f => ({ med: clean(f.med), via: clean(f.via), d: dataLocal(f.data), hora: f.hora || '' }))
       .sort((a, b) => (a.d ? 0 : 1) - (b.d ? 0 : 1) || (a.d && b.d ? a.d - b.d : 0) || String(a.hora).localeCompare(String(b.hora)));
     const diaDe = d => inicio && d ? difDias(inicio, d) + 1 : null;
-    return { protocolo: clean(ci.protocolo), inicio, dias, nhc: clean(ci.nhc), meds, controles, final, proc, procDia, procHora: pr.hora || '', obs: clean(ci.obs), diaDe };
+    return { protocolo: clean(ci.protocolo), inicio, dias, nhc: clean(ci.nhc), meds, controles, final, proc, procDia, procHora: pr.hora || '', procADefinir: !procDia && !!pr.a_definir, obs: clean(ci.obs), diaDe };
   }
 
   /* ---------- páginas do livreto ---------- */
@@ -996,90 +1017,56 @@
   // rótulo de seção (não fica sozinho no pé da página)
   function rotuloSecao(L, texto, minimo = 34) { caber(L, minimo); fluir(L, [blocoEspaco(2), Object.assign(blocoGrupo(texto), { keepNext: false })]); }
 
-  // Capa: estrada com marcos da jornada, título e quem é a paciente
+  // Capa oficial do livreto: a ilustração (assets: capa-livreto, 853x1280) ocupa a página toda;
+  // título, subtítulo, etiqueta, cartão da paciente e logomarca são escritos por cima, nas
+  // mesmas posições da arte original (medidas em pixels da imagem e convertidas para mm).
   function capaLivro(L, N) {
-    const { doc, W, H, M } = L; const T = L.T; const A = window.ASSETS.img;
-    doc.setFillColor(...LV.fundo); doc.rect(0, 0, W, H, 'F');
-    const x0 = M, y0 = 17, cw = W - 2 * M, ch = 130;
-    doc.setFillColor(...LV.card); doc.roundedRect(x0, y0, cw, ch, 7, 7, 'F');
-    comOpacidade(doc, 0.55, () => {
-      doc.setFillColor(255, 255, 255);
-      doc.circle(x0 + 26, y0 + 30, 17, 'F'); doc.circle(x0 + cw - 26, y0 + ch - 26, 19, 'F');
-      doc.circle(x0 + cw - 46, y0 + 20, 6, 'F'); doc.circle(x0 + 14, y0 + ch - 16, 5, 'F'); doc.circle(x0 + cw * 0.55, y0 + ch * 0.52, 3, 'F');
-    });
-    const P = (x, y) => [x0 + x, y0 + y];
-    const segs = [P(150, 116), [...P(110, 121), ...P(28, 120), ...P(36, 97)], [...P(43, 75), ...P(141, 92), ...P(143, 68)], [...P(145, 46), ...P(64, 58), ...P(57, 40)], [...P(51, 26), ...P(84, 19), ...P(110, 23)]];
-    const trilha = (cor, larg, traco) => {
-      doc.setDrawColor(...cor); doc.setLineWidth(larg); doc.setLineCap('round'); doc.setLineJoin('round');
-      if (traco) doc.setLineDashPattern(traco, 0);
-      doc.moveTo(segs[0][0], segs[0][1]); segs.slice(1).forEach(s => doc.curveTo(...s)); doc.stroke();
-      if (traco) doc.setLineDashPattern([], 0);
-      doc.setLineCap('butt'); doc.setLineJoin('miter');
+    const { doc, W, H } = L; const T = L.T; const A = window.ASSETS.img;
+    // a arte é um pouco mais alta que o A4: ocupa a largura toda, sem distorcer, e perde só uma faixa do topo
+    const Hi = W * 1280 / 853, topo = Hi - H;
+    if (A['capa-livreto']) doc.addImage(A['capa-livreto'], 'JPEG', 0, -topo, W, Hi, 'capaLivreto', 'FAST');
+    else { doc.setFillColor(248, 234, 235); doc.rect(0, 0, W, H, 'F'); }
+    const X = px => px * W / 853, Y = px => px * Hi / 1280 - topo;
+    const VINHO = [110, 30, 58], COBRE = [158, 104, 74];
+    // tamanho que faz o texto padrão ocupar a mesma largura da arte; textos maiores encolhem até caber
+    const tamanho = (fam, padrao, largura, texto, max) => {
+      setF(doc, fam, 100, VINHO); let t = 100 * largura / doc.getTextWidth(padrao);
+      setF(doc, fam, t, VINHO); const w = doc.getTextWidth(texto); if (w > max) t *= max / w; return t;
     };
-    comOpacidade(doc, 0.45, () => trilha(C.rose, 13.5));
-    trilha(C.white, 11.4); trilha(C.wine, 9.6); trilha([255, 255, 255], 0.55, [2.6, 2.4]);
-    // ponto da curva de Bézier
-    const bz = (i, t) => { const a = i === 1 ? segs[0] : segs[i - 1].slice(4, 6); const s = segs[i]; const u = 1 - t; return [u * u * u * a[0] + 3 * u * u * t * s[0] + 3 * u * t * t * s[2] + t * t * t * s[4], u * u * u * a[1] + 3 * u * u * t * s[1] + 3 * u * t * t * s[3] + t * t * t * s[5]]; };
-    const pin = ([x, y], cor, n) => {
-      const r = 5.4, cy = y - r * 1.8;
-      comOpacidade(doc, 0.25, () => { doc.setFillColor(...C.ink); doc.ellipse(x, y + 0.6, 2.6, 0.9, 'F'); });
-      doc.setFillColor(...cor); doc.circle(x, cy, r, 'F');
-      doc.triangle(x - r * 0.72, cy + r * 0.62, x + r * 0.72, cy + r * 0.62, x, y, 'F');
-      doc.setFillColor(255, 255, 255); doc.circle(x, cy, r * 0.58, 'F');
-      setF(doc, 'JostM', 8.4, cor); doc.text(String(n), x, cy + 1.05, { align: 'center' });
-    };
-    pin(bz(1, 0.62), C.gold, 1); pin(bz(2, 0.52), C.wine2, 2); pin(bz(3, 0.5), C.mauve, 3); pin(bz(4, 0.45), C.gold, 4);
-    // largada: bandeira e "Início do ciclo"
-    const [sx, sy] = segs[0];
-    doc.setDrawColor(...C.wine); doc.setLineWidth(0.6); doc.line(sx + 9, sy - 1, sx + 9, sy - 15);
-    doc.setFillColor(...C.gold); doc.triangle(sx + 9.3, sy - 15, sx + 9.3, sy - 9.4, sx + 16, sy - 12.2, 'F');
-    setF(doc, 'JostM', 8, C.wine2); doc.text('Início do ciclo', sx + 6.6, sy - 17.5, { align: 'right' });
-    // chegada: coração
-    const [ex, ey] = segs[4].slice(4, 6);
-    doc.setFillColor(...C.wine2);
-    const hx = ex + 13, hy = ey - 1, k = 0.42;
-    doc.moveTo(hx, hy + 8.5 * k); doc.curveTo(hx, hy + 8.5 * k, hx - 9 * k, hy + 3 * k, hx - 9 * k, hy - 3 * k); doc.curveTo(hx - 9 * k, hy - 6 * k, hx - 6.8 * k, hy - 8 * k, hx - 4.2 * k, hy - 8 * k);
-    doc.curveTo(hx - 2.4 * k, hy - 8 * k, hx - 0.9 * k, hy - 7 * k, hx, hy - 5.4 * k); doc.curveTo(hx + 0.9 * k, hy - 7 * k, hx + 2.4 * k, hy - 8 * k, hx + 4.2 * k, hy - 8 * k);
-    doc.curveTo(hx + 6.8 * k, hy - 8 * k, hx + 9 * k, hy - 6 * k, hx + 9 * k, hy - 3 * k); doc.curveTo(hx + 9 * k, hy + 3 * k, hx, hy + 8.5 * k, hx, hy + 8.5 * k); doc.fill();
-    doc.setDrawColor(...C.gold); doc.setLineWidth(0.5); doc.setLineCap('round');
-    [[7, -6, 9.5, -8.5], [9, -1.5, 12.4, -1.8], [6, 3.6, 8.6, 5.8]].forEach(([a, b, c, d]) => doc.line(hx + a, hy + b, hx + c, hy + d));
-    doc.setLineCap('butt');
-    const lw = 20, lh = lw * 76 / 114;
-    doc.addImage(A['logo-lotus'], 'PNG', x0 + cw - lw - 9, y0 + 8, lw, lh, 'lotus', 'SLOW');
-
-    // título
-    let y = y0 + ch + 21;
-    setF(doc, 'Ital', 34, C.wine);
-    const tl = doc.splitTextToSize(clean(T.titulo) || 'Jornada do tratamento', W - 2 * M);
-    tl.forEach(t => { doc.text(t, W / 2, y, { align: 'center' }); y += 12; });
-    if (clean(T.subtitulo)) { setF(doc, 'CormI', 15.5, C.wine2); doc.text(clean(T.subtitulo), W / 2, y - 3, { align: 'center' }); y += 4; }
-    setF(doc, 'JostM', 7.6, C.goldDark);
-    tracked(doc, ['Livreto do ciclo', N.protocolo].filter(Boolean).join('  ·  ').toUpperCase(), W / 2, y + 3, 1.1, { align: 'center' });
-    y += 10;
-
+    const titulo = clean(T.titulo) || 'Meu ciclo';
+    setF(doc, 'Corm', tamanho('Corm', 'Meu ciclo', X(617 - 236), titulo, W - 36), VINHO);
+    doc.text(titulo, W / 2, Y(680), { align: 'center' });
+    const sub = clean(T.subtitulo);
+    if (sub) { setF(doc, 'CormI', tamanho('CormI', 'Seu guia do ciclo, passo a passo', X(661 - 194), sub, W - 40), VINHO); doc.text(sub, W / 2, Y(742), { align: 'center' }); }
+    // divisória com o lótus
+    doc.setDrawColor(201, 160, 152); doc.setLineWidth(0.3);
+    doc.line(X(180), Y(797), X(388), Y(797)); doc.line(X(465), Y(797), X(672), Y(797));
+    const lw = 10.4, lh = lw * 76 / 114;
+    doc.addImage(A['logo-lotus'], 'PNG', W / 2 - lw / 2, Y(797) - lh + 1.2, lw, lh, 'lotus', 'SLOW');
+    // etiqueta
+    setF(doc, 'JostM', 10, COBRE);
+    tracked(doc, ['Livreto do ciclo', N.protocolo].filter(Boolean).join('  ·  ').toUpperCase(), W / 2, Y(849), 1.6, { align: 'center' });
     // cartão "preparado para"
+    const cx = X(68), cy = Y(915), cw = X(785) - X(68), ch = Y(1061) - Y(915);
+    comOpacidade(doc, 0.7, () => { doc.setFillColor(255, 255, 255); doc.roundedRect(cx, cy, cw, ch, 3.6, 3.6, 'F'); });
+    doc.setDrawColor(230, 206, 208); doc.setLineWidth(0.35); doc.roundedRect(cx, cy, cw, ch, 3.6, 3.6, 'S');
+    setF(doc, 'JostM', 8.2, [122, 46, 69]); tracked(doc, 'PREPARADO PARA', W / 2, Y(955), 1.5, { align: 'center' });
     const p = L.paciente; const nome = clean(p.nome_social) || clean(p.nome) || '';
-    const det = [N.inicio ? `Início: ${diaCurto(N.inicio)}/${N.inicio.getFullYear()}` : '', N.proc ? `${clean((T.procedimento || {}).rotulo) || 'Procedimento'}: ${diaCurto(N.proc)}` : '', N.nhc ? `Prontuário ${N.nhc}` : ''].filter(Boolean).join('   ·   ');
-    const hc = det ? 27 : 21;
-    doc.setFillColor(255, 255, 255); doc.setDrawColor(...C.blush2); doc.setLineWidth(0.4);
-    doc.roundedRect(M + 18, y, W - 2 * M - 36, hc, 4, 4, 'FD');
-    doc.setFillColor(...C.gold); doc.roundedRect(M + 18, y, 1.4, hc, 0.7, 0.7, 'F');
-    setF(doc, 'JostM', 6.8, C.mauve); tracked(doc, 'PREPARADO PARA', W / 2, y + 6.6, 0.9, { align: 'center' });
-    setF(doc, 'CormSB', 17, C.ink); doc.text(doc.splitTextToSize(nome || '____________________________', W - 2 * M - 46)[0], W / 2, y + 14.4, { align: 'center' });
-    if (det) { setF(doc, 'Jost', 8.6, C.gray); doc.text(det, W / 2, y + 21.4, { align: 'center' }); }
-
+    setF(doc, 'CormSB', 23, [42, 22, 30]);
+    let tn = 23; while (nome && doc.getTextWidth(nome) > cw - 14 && tn > 13) { tn -= 0.5; setF(doc, 'CormSB', tn, [42, 22, 30]); }
+    doc.text(nome || '______________________________', W / 2, Y(994), { align: 'center' });
+    const rot = clean((T.procedimento || {}).rotulo) || 'Procedimento';
+    const det = [N.inicio ? `Início: ${diaCurto(N.inicio)}/${N.inicio.getFullYear()}` : '', N.proc ? `${rot}: ${diaCurto(N.proc)}` : (N.procADefinir ? `${rot}: a definir` : '')].filter(Boolean).join('    ·    ');
+    if (det) { setF(doc, 'Jost', 12.8, [92, 70, 80]); doc.text(doc.splitTextToSize(det, cw - 10)[0], W / 2, Y(1034), { align: 'center' }); }
     // marca
-    const lgw = 44, lgh = lgw * 641 / 900;
-    doc.addImage(A['logo-full'], 'PNG', (W - lgw) / 2, H - lgh - 13, lgw, lgh, 'logoFull', 'SLOW');
-    const m = L.medico;
-    const cred = [m.crm ? `CRM-${m.crm_uf || ''} ${m.crm}` : '', m.rqe ? `RQE ${m.rqe}` : ''].filter(Boolean).join('  ·  ');
-    if (cred) { setF(doc, 'Jost', 7.2, C.gray); doc.text(cred, W / 2, H - 8.5, { align: 'center' }); }
+    const lgw = 52, lgh = lgw * 641 / 900;
+    doc.addImage(A['logo-full'], 'PNG', (W - lgw) / 2, Y(1088), lgw, lgh, 'logoFull', 'SLOW');
   }
 
   // Etapas: ícones numerados ligados por uma trilha pontilhada
   function etapasLivro(L, etapas) {
     const { doc, M, W } = L; const w = W - 2 * M; const n = etapas.length;
-    const por = n <= 5 ? n : n <= 10 ? Math.ceil(n / 2) : 5;
+    const por = Math.ceil(n / Math.ceil(n / 5)); // até 5 por linha, linhas equilibradas (7 = 4 + 3, 11 = 4 + 4 + 3)
     const colW = w / Math.max(por, 3); const r = 7.6;
     const larguraLinha = Math.min(colW - 3, 40);
     for (let i0 = 0; i0 < n; i0 += por) {
@@ -1637,6 +1624,9 @@
       setF(doc, 'CormSB', 18, C.white); const dl = diaLongo(N.proc); doc.text(dl, M + 26, y + 15);
       if (N.procHora) { const dw = doc.getTextWidth(dl); setF(doc, 'JostM', 13, C.white); doc.text(`  ·  ${horaDe(N.procHora)}`, M + 26 + dw, y + 15); }
       if (N.procHora && ant) { const ch = new Date(N.proc.getTime() - ant * 60000); setF(doc, 'Jost', 8.8, [246, 220, 228]); doc.text(`Chegue às ${horaCurta(ch)} (${ant} minutos antes) com um documento com foto.`, M + 26, y + 20.4); }
+    } else if (N.procADefinir) {
+      setF(doc, 'CormSB', 18, C.white); doc.text('Data e horário a definir', M + 26, y + 15);
+      setF(doc, 'Jost', 8.8, [246, 220, 228]); doc.text('A equipe vai combinar o dia com você. Anote aqui:  ____/____  às  ____h____', M + 26, y + 20.4);
     } else {
       setF(doc, 'Jost', 10, C.white); doc.text('Dia  ____/____/______   às  ____h____', M + 26, y + 15.5);
     }
@@ -1688,11 +1678,11 @@
     const primeiro = (clean(paciente.nome_social) || clean(paciente.nome)).split(/\s+/)[0] || '';
     const vars = t => clean(t).replace(/\{\s*paciente\s*\}/gi, primeiro).replace(/\{\s*medica\s*\}/gi, medico.nomeCompleto);
     const Tv = Object.assign({}, T, { boas_vindas: vars(T.boas_vindas), encerramento: vars(T.encerramento), lembretes: vars(T.lembretes) });
-    doc.setProperties({ title: `${clean(T.titulo) || 'Jornada do tratamento'} — ${clean(paciente.nome)}`, author: medico.nomeCompleto, creator: 'Consultório Dra. Ana Paula Vianna' });
+    doc.setProperties({ title: `${clean(T.titulo) || 'Meu ciclo'} — ${clean(paciente.nome)}`, author: medico.nomeCompleto, creator: 'Consultório Dra. Ana Paula Vianna' });
     const cl = dados.clinica || {};
     const L = {
       doc, g: geometria('A4'), W: 210, H: 297, M: 17, top: 29, bottom: 297 - 19, y: 29,
-      medico, clinica: cl, paciente, T: Tv, tituloCorrido: clean(T.titulo) || 'Jornada do tratamento',
+      medico, clinica: cl, paciente, T: Tv, tituloCorrido: clean(T.titulo) || 'Meu ciclo',
       rodape: [clean(paciente.nome) ? `Livreto de ${clean(paciente.nome)}` : '', clean(cl.nome), clean((T.contatos || {}).clinica_tel) || clean(cl.telefone) ? `Tel. ${clean((T.contatos || {}).clinica_tel) || clean(cl.telefone)}` : ''].filter(Boolean).join('  ·  ')
     };
     const N = normalizarCiclo(dados.ciclo);
@@ -1705,7 +1695,9 @@
     novaPagina(L);
     tituloPagina(L, clean(Tv.boas_vindas_titulo) || 'Que bom caminhar com você');
     if (Tv.boas_vindas) fluir(L, [blocoTexto(Tv.boas_vindas, { tam: 10.4, lh: 5.3 })]);
-    const etapas = clean(T.etapas).split('\n').map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
+    // etapas escolhidas para esta paciente (no ciclo); sem escolha, as do modelo
+    const daPaciente = Array.isArray((dados.ciclo || {}).etapas) ? dados.ciclo.etapas.filter(e => e && e.ativa !== false).map(e => clean(e.texto)).filter(Boolean) : null;
+    const etapas = daPaciente || clean(T.etapas).split('\n').map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
     if (etapas.length) { rotuloSecao(L, 'As etapas do seu ciclo'); L.y += 2; etapasLivro(L, etapas); }
     const cards = (T.cuidados || []).filter(c => clean(c.titulo) || clean(c.texto));
     if (cards.length) { rotuloSecao(L, 'Cuidados durante o tratamento'); L.y += 1.5; cuidadosLivro(L, cards); }
@@ -1729,5 +1721,5 @@
     return { blob: doc.output('blob'), nomeArquivo, avisos, paginas: doc.getNumberOfPages() };
   }
 
-  window.DocumentosPDF = { gerar, idade, dataExtenso, nomeDoArquivo, brl, resolverDatas, temDatas, ICONES_LIVRETO, iconeDe };
+  window.DocumentosPDF = { gerar, idade, dataExtenso, nomeDoArquivo, brl, resolverDatas, temDatas, ICONES_LIVRETO, iconeDe, iconeSVG };
 })();

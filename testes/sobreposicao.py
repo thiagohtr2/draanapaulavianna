@@ -53,7 +53,7 @@ async def main(larguras):
                 ps = await pg.evaluate("DB.pacientes.list()")
                 for r in ['#inicio', '#pacientes', '#modelos', '#clinicas', '#perfil', '#valores', '#producao', '#paciente-' + ps[2]['id'], '#consulta-' + rasc, '#consulta-' + fin]:
                     await pg.goto(BASE + r); await pg.wait_for_timeout(400); await chk(f'{w} {r[:20]}')
-                for tm in ['medicamentos', 'prescricao', 'exames', 'atestado', 'orientacao', 'ciclo', 'livreto', 'orcamento', 'texto']:
+                for tm in ['medicamentos', 'prescricao', 'exames', 'atestado', 'orientacao', 'ciclo', 'etapas', 'livreto', 'orcamento', 'texto']:
                     await pg.goto(BASE + '#modelos'); await pg.wait_for_timeout(250); await pg.click(f'[data-tm="{tm}"]'); await pg.wait_for_timeout(200); await chk(f'{w} modelos-{tm}')
                     if tm != 'medicamentos':
                         await pg.click('[data-mid] >> nth=0'); await pg.wait_for_timeout(300); await chk(f'{w} dlg-modelo-{tm}', 'dialog'); await esc(); await pg.wait_for_timeout(150)

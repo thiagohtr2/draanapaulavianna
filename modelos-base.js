@@ -38,8 +38,11 @@
     'Empagliflozina (Jardiance®) | 2 dias antes',
     '* Se você tem diabetes, converse com o seu endocrinologista sobre como substituir a medicação nesse período.'
   ].join('\n');
+  // padrões de etapas do livreto (os da Dra. Ana Paula); protocolos = tratamento em que já vêm escolhidos
+  const etp = (nome, protocolos, etapas) => ({ tipo: 'etapas', nome, conteudo: { sugerido: S, protocolos, etapas: etapas.join('\n') } });
+  const INICIO_FIV = ['Consulta e planejamento', 'Exames e preparo', 'Estimulação ovariana', 'Ultrassons de controle', 'Checagens hormonais', 'Punção ovariana'];
   const liv = (nome, protocolos, c) => ({ tipo: 'livreto', nome, conteudo: {
-    sugerido: S, protocolos, titulo: 'Jornada do tratamento', subtitulo: 'Seu guia do ciclo, passo a passo',
+    sugerido: S, protocolos, titulo: 'Meu ciclo', subtitulo: 'Seu guia do ciclo, passo a passo',
     boas_vindas_titulo: c.boas_vindas_titulo, boas_vindas: c.boas_vindas, etapas: c.etapas.join('\n'),
     cuidados: c.cuidados.map(x => ({ ...x })), suspensao: c.suspensao || '',
     lembretes: 'Aplique as medicações sempre no mesmo horário, de preferência à noite. Em caso de dúvida sobre a aplicação, dor ou sangramento, fale com a equipe.',
@@ -49,7 +52,14 @@
   } });
 
   window.MODELOS_BASE = [
+    /* ---------- Etapas do livreto ---------- */
+    etp('FIV com transferência a fresco', ['FIV / ICSI'], [...INICIO_FIV, 'Laboratório: fertilização e cultivo', 'Transferência embrionária', 'Teste de gravidez (beta-hCG)']),
+    etp('FIV com congelamento de embriões', [], [...INICIO_FIV, 'Laboratório: fertilização e cultivo', 'Vitrificação de embriões']),
+    etp('FIV com PGT-A', [], [...INICIO_FIV, 'Laboratório: fertilização e cultivo', 'Biópsia embrionária', 'Vitrificação de embriões']),
+    etp('Preservação da fertilidade', ['Congelamento de óvulos'], [...INICIO_FIV, 'Vitrificação de óvulos']),
+
     /* ---------- Textos padrão de cada campo ---------- */
+    t('anotacoes', 'Roteiro da consulta', 'Queixa: \nHistória: \nGineco-obstétrico: DUM __/__/____; ciclos ________; G_ PN_ C_ A_; contracepção: ________.\nExame físico: PA ___x___ mmHg; peso ___ kg; altura ____ m. \nExame ginecológico: \nExames trazidos: \nHipótese: \nConduta: \nRetorno: '),
     t('motivo', 'Rotina ginecológica', 'Consulta de rotina ginecológica, sem queixas no momento.'),
     t('motivo', 'Desejo de engravidar', 'Deseja engravidar. Tentando há __ meses.'),
     t('hda', 'Roteiro da história', 'Paciente de __ anos, G_ P_ A_, refere ________ há ________. Associado a ________. Nega ________. Já fez uso de ________.'),

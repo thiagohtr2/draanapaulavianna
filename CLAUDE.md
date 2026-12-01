@@ -39,6 +39,10 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   QR Code + código de acesso. Ver `supabase/functions/_shared/pdf-assinatura.ts`. A integração com o VIDaaS
   aguarda as credenciais da Valid (`VIDAAS_CLIENT_ID`/`VIDAAS_CLIENT_SECRET`); os caminhos da API estão
   isolados no objeto `vidaas` da função e devem ser conferidos com o manual quando chegarem.
+- Registro da consulta: **um campo só**, `registro.anotacoes` (pedido da médica). Os campos antigos
+  (motivo, hda, exame_fisico, conduta…) só existem em consultas antigas: o rascunho os junta nas anotações
+  ao abrir (`juntarCamposAntigos`); a finalizada mostra como foi gravada. Textos padrão antigos valem nas
+  anotações (`campoDoPadrao`).
 - Área da consulta (Ginecológica, Obstétrica, Fertilidade, Planejamento familiar, Climatério, Outra) é
   separada do atendimento (Primeira consulta / Retorno / Procedimento); o nº do retorno é **calculado** por
   área (`rotulosConsultas`), nunca gravado.
@@ -47,6 +51,10 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   `registro.ciclo`, que é o ciclo menstrual) e é copiado para a próxima consulta de fertilidade enquanto
   estiver em andamento (`cicloAtivo`). Os textos fixos são modelos do tipo `livreto`; o PDF emitido é um
   documento `livreto` (dados = modelo + ciclo, para regerar igual). Telefones/e-mail da equipe ficam no modelo.
+  Capa oficial = `assets.img['capa-livreto']` (arte sem textos; `capaLivro` escreve título, paciente e datas
+  nas posições da arte). Punção “a definir”: `procedimento.a_definir` (data/hora vazias, reta final sem data).
+  Etapas da paciente: `ciclo_tratamento.etapas = [{ texto, ativa, extra }]` (ausente = o padrão de etapas do
+  tratamento — modelos do tipo `etapas`, v10 — ou, sem ele, as do modelo do livreto); o PDF desenha só as ativas. Os ícones da tela vêm do mesmo desenho do PDF (`DocumentosPDF.iconeSVG`).
 
 ## Interface — exigências da dona do projeto
 - Responsivo de 320 a 1920 px, mobile-first, alvos de toque ≥ 44 px, acessível (rótulos, foco, contraste).
@@ -56,7 +64,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 ## Testes — rode antes de cada commit
 ```bash
 pip install playwright pyhanko pyhanko-certvalidator pillow && python -m playwright install chromium   # uma vez
-python testes/fluxos.py            # 82 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
+python testes/fluxos.py            # 116 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
 python testes/sobreposicao.py      # sobreposição/corte/rolagem horizontal em 7 larguras — tem que dar 0
 bash testes/assinatura/rodar.sh    # assinatura digital validada pelo pyHanko (precisa de deno e openssl)
 ```
