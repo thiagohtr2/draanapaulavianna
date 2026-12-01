@@ -1157,7 +1157,7 @@
   const RE_GATILHO = /ovidrel|gonapeptyl|gatilho|hcg|choriomon|triptorrelina|decapeptyl|leuprorrelina/i;
   const RE_BLOQUEIO = /cetrotide|orgalutran|cetrorrelix|ganirrelix/i;
   const RE_ANTIBIOTICO = /azitromicina|doxiciclina|antibi/i;
-  const ICONES_NOMES = { consulta: 'Estetoscópio', exames: 'Exame de sangue', ultrassom: 'Ultrassom', injecao: 'Seringa', puncao: 'Óvulo', laboratorio: 'Laboratório', transferencia: 'Embrião', coracao: 'Coração', atividade: 'Atividade física', rotina: 'Relógio', alarme: 'Despertador', alcool: 'Taça', gelo: 'Gelo', estetica: 'Brilho', geladeira: 'Geladeira', aviso: 'Atenção', medicacao: 'Comprimido', telefone: 'Celular', mensagem: 'Mensagem', email: 'E-mail', acompanhante: 'Acompanhante', jejum: 'Jejum', calendario: 'Calendário', documento: 'Documento' };
+  const ICONES_NOMES = { consulta: 'Estetoscópio', exames: 'Exame de sangue', hormonio: 'Tubos de exame', biopsia: 'Biópsia (embrião e pipeta)', ultrassom: 'Ultrassom', injecao: 'Seringa', puncao: 'Óvulo', laboratorio: 'Laboratório', transferencia: 'Embrião', coracao: 'Coração', atividade: 'Atividade física', rotina: 'Relógio', alarme: 'Despertador', alcool: 'Taça', gelo: 'Gelo', estetica: 'Brilho', geladeira: 'Geladeira', aviso: 'Atenção', medicacao: 'Comprimido', telefone: 'Celular', mensagem: 'Mensagem', email: 'E-mail', acompanhante: 'Acompanhante', jejum: 'Jejum', calendario: 'Calendário', documento: 'Documento' };
   const ehFertilidade = c => !!c && areaDe(c) === 'Fertilidade';
   const rotuloProc = p => ({ 'FIV / ICSI': 'Punção', 'Congelamento de óvulos': 'Punção', 'Inseminação intrauterina': 'Inseminação', 'Coito programado': 'Relação programada', 'Transferência de embrião congelado': 'Transferência' }[p] || 'Procedimento');
   const finalPadrao = p => /FIV|Congela/i.test(p) ? [{ med: 'Cetrotide 0,25 mg', via: 'Subcutânea', data: '', hora: '' }, { med: 'Ovidrel 250 mcg', via: 'Subcutânea', data: '', hora: '' }, { med: FINAIS_CICLO[4], via: 'Oral', data: '', hora: '' }]
@@ -1209,15 +1209,25 @@
     return casa(lst) || lst.find(m => !((m.conteudo || {}).protocolos || []).length) || casa(baseLivretos()) || lst[0] || baseLivretos()[0];
   }
   // etapas do livreto: as do modelo ou, se a médica escolheu, as desta paciente (ci.etapas = [{ texto, ativa, extra }])
-  const ETAPAS_EXTRAS = ['Biópsia embrionária (PGT-A)', 'Congelamento dos embriões', 'Congelamento dos óvulos', 'Preparo do endométrio', 'Suporte da fase lútea', 'Consulta de resultado'];
+  // padrões de etapas (Modelos → Etapas do livreto): o marcado para o tratamento é o ponto de partida;
+  // sem padrão para o tratamento, valem as etapas escritas no modelo do livreto
+  const ETAPAS_EXTRAS = ['Checagens hormonais', 'Indução final (gatilho)', 'Biópsia embrionária', 'Vitrificação de embriões', 'Vitrificação de óvulos', 'Preparo do endométrio', 'Suporte da fase lútea'];
   const linhasEtapas = txt => String(txt || '').split('\n').map(x => x.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
-  const etapasDoModelo = ci => linhasEtapas(((modeloLivretoPara(ci) || {}).conteudo || {}).etapas).map(texto => ({ texto, ativa: true }));
+  const padraoEtapasPara = ci => modelosDo('etapas').find(m => ((m.conteudo || {}).protocolos || []).includes(ci.protocolo));
+  const etapasDoModelo = ci => { const p = padraoEtapasPara(ci); return linhasEtapas(p ? p.conteudo.etapas : ((modeloLivretoPara(ci) || {}).conteudo || {}).etapas).map(texto => ({ texto, ativa: true })); };
+  const mesmasEtapas = (lista, textos) => { const a = lista.filter(e => e.ativa !== false).map(e => norm(e.texto).trim()); return a.length === textos.length && a.every((t, i) => t === norm(textos[i]).trim()); };
+  function previaEtapas(el, textos) {
+    el.style.setProperty('--por', Math.max(1, Math.ceil(textos.length / Math.ceil(textos.length / 5)))); // as mesmas linhas do PDF
+    el.innerHTML = textos.length ? textos.map((t, k) => `<div class="etapa-p"><span class="etapa-bola">${PDF.iconeSVG(PDF.iconeDe(t))}<b>${k + 1}</b></span><span>${esc(t)}</span></div>`).join('')
+      : '<p class="small muted">Nenhuma etapa marcada: o livreto sai sem a seção de etapas.</p>';
+  }
   const etapasDoCiclo = ci => Array.isArray(ci.etapas) ? ci.etapas : etapasDoModelo(ci);
   const todasEtapas = () => unicos([...[...modelosDo('livreto'), ...baseLivretos()].flatMap(m => linhasEtapas((m.conteudo || {}).etapas)), ...ETAPAS_EXTRAS]);
   function dadosLivreto(ci, paciente, clinicaId) {
     const cl = clinicaPorId(clinicaId) || {};
     const mod = modeloLivretoPara(ci) || { nome: 'Livreto', conteudo: {} };
     const ciclo = JSON.parse(JSON.stringify(ci || {})); delete ciclo.copiado_de;
+    if (!Array.isArray(ciclo.etapas) && padraoEtapasPara(ciclo)) ciclo.etapas = etapasDoModelo(ciclo); // o padrão de etapas do tratamento
     return {
       medico: pick(S.perfil, ['tratamento', 'nome', 'especialidade', 'crm', 'crm_uf', 'rqe', 'telefone', 'email']),
       clinica: pick(cl, ['nome', 'endereco', 'bairro', 'cidade', 'uf', 'cep', 'telefone', 'email']),
@@ -1266,11 +1276,12 @@
       <p class="small muted">Marque só as etapas que ${relativo ? 'este protocolo tem' : 'esta paciente vai fazer'}: o livreto numera e desenha apenas essas, nesta ordem. As setas mudam a ordem.</p>
       <p class="label">Como fica no livreto</p>
       <div class="etapas-previa" data-etapas-previa aria-hidden="true"></div>
+      <div class="etapas-padroes" data-etapas-padroes><p class="label">Padrões de etapas</p><div class="chips ciclo-chips" role="group" aria-label="Aplicar um padrão de etapas" data-etapas-pad></div></div>
       <ol class="ciclo-lista etapas-lista" data-lista="cetapas" aria-label="Etapas do ciclo"></ol>
       <div class="chips ciclo-chips" role="group" aria-label="Acrescentar etapa sugerida" data-etapas-sug></div>
       <div class="etapa-nova">${campo('Outra etapa', `<input id="${pref}-en" list="${pref}-dl-et" placeholder="Ex.: Congelamento dos embriões" enterkeyhint="done">`)}<button type="button" class="btn btn-ghost" data-cx="etapa-add">${ICON.plus}Acrescentar</button></div>
       <datalist id="${pref}-dl-et">${todasEtapas().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-      <div class="actions"><button type="button" class="btn btn-quiet" data-cx="etapas-modelo" hidden>Voltar às etapas do modelo</button></div>
+      <div class="actions"><button type="button" class="btn btn-quiet" data-cx="etapas-salvar">Salvar estas etapas como padrão</button><button type="button" class="btn btn-quiet" data-cx="etapas-modelo" hidden>Voltar ao padrão do tratamento</button></div>
       ${acoes}
     </div>`;
   }
@@ -1332,13 +1343,14 @@
     const le = box.querySelector('[data-lista="cetapas"]'), prev = box.querySelector('[data-etapas-previa]'), sug = box.querySelector('[data-etapas-sug]');
     const subir = ICON.down.replace('<svg', '<svg style="transform:rotate(180deg)"');
     const minhas = () => { if (!Array.isArray(ci.etapas)) ci.etapas = etapasDoModelo(ci); return ci.etapas; };
+    const pads = box.querySelector('[data-etapas-pad]');
     const drawPrev = () => {
-      const lst = etapasDoCiclo(ci); const at = lst.filter(e => e.ativa !== false);
-      prev.style.setProperty('--por', Math.max(1, Math.ceil(at.length / Math.ceil(at.length / 5)))); // as mesmas linhas do PDF
-      prev.innerHTML = at.length ? at.map((e, k) => `<div class="etapa-p"><span class="etapa-bola">${PDF.iconeSVG(PDF.iconeDe(e.texto))}<b>${k + 1}</b></span><span>${esc(e.texto)}</span></div>`).join('')
-        : '<p class="small muted">Nenhuma etapa marcada: o livreto sai sem a seção de etapas.</p>';
+      const lst = etapasDoCiclo(ci);
+      previaEtapas(prev, lst.filter(e => e.ativa !== false).map(e => e.texto));
       $$('[data-et]', le).forEach(i => i.closest('li').classList.toggle('off', !i.checked));
       box.querySelector('[data-cx="etapas-modelo"]').hidden = !Array.isArray(ci.etapas);
+      const ps = modelosDo('etapas'); box.querySelector('[data-etapas-padroes]').hidden = !ps.length;
+      pads.innerHTML = ps.map(m => `<button type="button" class="chip var-chip" data-epad="${esc(m.id)}" aria-pressed="${mesmasEtapas(lst, linhasEtapas((m.conteudo || {}).etapas))}">${esc(m.nome)}</button>`).join('');
     };
     const drawE = foco => {
       const lst = etapasDoCiclo(ci);
@@ -1412,6 +1424,12 @@
       if (ch) { const s = MEDS_CICLO.find(x => x[0] === ch.dataset.cadd); const antag = RE_BLOQUEIO.test(s[0]); ci.meds.push({ nome: s[0], dose: s[1], via: s[2], horario: s[3], de: antag ? 6 : 1, ate: '' }); drawM(); ok(); toast(`${s[0]} adicionado${antag ? ' a partir do dia 6 — ajuste se precisar' : ''}.`); return; }
       const ea = e.target.closest('[data-eadd]');
       if (ea) { addEtapa(ea.dataset.eadd); ok(); return; }
+      const ep = e.target.closest('[data-epad]');
+      if (ep) {
+        const m = S.modelos.find(x => x.id === ep.dataset.epad); if (!m) return;
+        ci.etapas = linhasEtapas((m.conteudo || {}).etapas).map(texto => ({ texto, ativa: true })); drawE();
+        toast(`Etapas de “${m.nome}” no livreto — ajuste se precisar.`); ok(); return;
+      }
       const b = e.target.closest('[data-cx]'); if (!b) return; const i = +b.dataset.i;
       const x = b.dataset.cx;
       if (x === 'med-add') { ci.meds.push({ nome: '', dose: '', via: 'Subcutânea', horario: '', de: 1, ate: '' }); drawM(true); }
@@ -1431,7 +1449,8 @@
       else if (x === 'etapa-up' && i > 0) { const l = minhas(); [l[i - 1], l[i]] = [l[i], l[i - 1]]; drawE(i - 1); }
       else if (x === 'etapa-del') { const l = minhas(); const t = l[i].texto; l.splice(i, 1); drawE(); toast(`“${t}” removida das etapas.`); }
       else if (x === 'etapa-add') { const inp = box.querySelector(`#${pref}-en`); if (!inp.value.trim()) { toast('Escreva o nome da etapa.', true); inp.focus(); return; } if (!addEtapa(inp.value)) return; inp.value = ''; }
-      else if (x === 'etapas-modelo') { ci.etapas = undefined; drawE(); toast('Etapas de volta às do modelo do livreto.'); }
+      else if (x === 'etapas-modelo') { ci.etapas = undefined; drawE(); toast('Etapas de volta ao padrão do tratamento.'); }
+      else if (x === 'etapas-salvar') { salvarPadraoEtapas(etapasDoCiclo(ci), () => drawPrev()); return; }
       else if (x === 'gatilho' && rel) {
         // no protocolo padrão: tudo em dias do ciclo (o Dia 01 começa à 0h)
         const pr = ci.procedimento; if (pr.a_definir) { toast(`A data do procedimento está “a definir”. Quando souber, desmarque a opção e informe o dia e o horário.`, true); return; }
@@ -1528,6 +1547,20 @@
     });
   }
 
+  function salvarPadraoEtapas(lista, depois) {
+    const textos = lista.filter(e => e.ativa !== false).map(e => e.texto);
+    if (!textos.length) return toast('Marque ao menos uma etapa antes de salvar o padrão.', true);
+    abrirDialogo({
+      titulo: 'Salvar padrão de etapas',
+      corpo: `<form id="se-f" class="stack" novalidate>${campo('Nome do padrão', `<input id="se-nome" autofocus placeholder="Ex.: FIV com congelamento de embriões">`)}<p class="small muted">${textos.length} ${textos.length === 1 ? 'etapa' : 'etapas'}: ${esc(textos.join(' · '))}. Ele fica em Modelos → Etapas do livreto e aparece em “Padrões de etapas” de todas as pacientes.</p></form>`,
+      rodape: `<button class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" data-ok>Salvar padrão</button>`,
+      aoAbrir: (d, fechar) => d.querySelector('[data-ok]').addEventListener('click', e => ocupado(e.currentTarget, async () => {
+        const n = d.querySelector('#se-nome'); if (!n.value.trim()) { erroCampo(n, 'Dê um nome ao padrão.'); n.focus(); return; }
+        try { await salvarModelo({ tipo: 'etapas', nome: n.value.trim(), conteudo: { protocolos: [], etapas: textos.join('\n') } }); toast(`Padrão “${n.value.trim()}” salvo.`); fechar(); depois && depois(); } catch (err) { falha(err); }
+      }))
+    });
+  }
+
   // receita com as medicações do ciclo (a médica revisa antes de emitir)
   function receitaDoCiclo(ci) {
     const viaRx = v => ({ 'Subcutânea': 'Subcutâneo', 'Transdérmica': 'Transdérmico' }[v] || v || 'Subcutâneo');
@@ -1573,7 +1606,7 @@
       <h3 class="ciclo-tit">Boas-vindas e etapas</h3>
       ${inp('Título da página', 'boas_vindas_titulo')}
       ${ta('Texto de boas-vindas — {paciente} vira o primeiro nome', 'boas_vindas', 4)}
-      ${ta('Etapas do ciclo (uma por linha; o ícone é escolhido pelo texto)', 'etapas', 6)}
+      ${ta('Etapas do ciclo (uma por linha; o ícone é escolhido pelo texto). Valem quando o tratamento não tem um padrão em Modelos → Etapas do livreto', 'etapas', 6)}
       <h3 class="ciclo-tit">Cuidados durante o tratamento</h3>
       <ol class="ciclo-lista" data-lista="lvc"></ol>
       <div class="actions"><button type="button" class="btn btn-ghost" data-lvx="add">${ICON.plus}Adicionar cuidado</button></div>
@@ -2062,7 +2095,7 @@
   /* =====================================================================
      Modelos e textos padrão
      ===================================================================== */
-  const TIPOS_MODELO = [['medicamentos', 'Medicamentos'], ['prescricao', 'Receitas padrão'], ['exames', 'Pacotes de exames'], ['atestado', 'Atestados'], ['orientacao', 'Folhetos de orientação'], ['ciclo', 'Protocolos do ciclo'], ['livreto', 'Livreto do ciclo'], ['orcamento', 'Orçamentos'], ['texto', 'Textos da consulta']];
+  const TIPOS_MODELO = [['medicamentos', 'Medicamentos'], ['prescricao', 'Receitas padrão'], ['exames', 'Pacotes de exames'], ['atestado', 'Atestados'], ['orientacao', 'Folhetos de orientação'], ['ciclo', 'Protocolos do ciclo'], ['etapas', 'Etapas do livreto'], ['livreto', 'Livreto do ciclo'], ['orcamento', 'Orçamentos'], ['texto', 'Textos da consulta']];
   const contaTipo = k => k === 'medicamentos' ? S.favoritos.length : modelosDo(k).length;
   // Campos de texto livre que aceitam "textos padrão"
   const CAMPOS = [
@@ -2095,6 +2128,7 @@
     if (m.tipo === 'orientacao') return [c.titulo, c.referencia ? `datas a partir de: ${c.referencia.toLowerCase()}` : ''].filter(Boolean).join(' · ');
     if (m.tipo === 'orcamento') { const n = (c.itens || []).length; const t = orcTotal(c); return `${n} ${n === 1 ? 'item' : 'itens'}${t ? ' · total ' + PDF.brl(t) : ' · valores a preencher'}`; }
     if (m.tipo === 'ciclo') { const nm = (c.meds || []).length, nc = (c.controles || []).length, pd = (c.procedimento || {}).dia; return [c.protocolo, `${nm} ${nm === 1 ? 'medicação' : 'medicações'}`, `${nc} ${nc === 1 ? 'controle' : 'controles'}`, pd ? `${rotuloProc(c.protocolo).toLowerCase()} no dia ${pd}` : (c.procedimento || {}).a_definir ? `${rotuloProc(c.protocolo).toLowerCase()} a definir` : ''].filter(Boolean).join(' · '); }
+    if (m.tipo === 'etapas') { const n = linhasEtapas(c.etapas).length; return [`${n} ${n === 1 ? 'etapa' : 'etapas'}`, (c.protocolos || []).length ? `padrão para ${c.protocolos.join(', ')}` : 'escolha na paciente'].join(' · '); }
     if (m.tipo === 'livreto') { const ne = String(c.etapas || '').split('\n').filter(x => x.trim()).length; const nc = (c.cuidados || []).length; const k = c.contatos || {}; return [(c.protocolos || []).join(', ') || 'Todos os tratamentos', `${ne} etapas · ${nc} cuidados`, (c.procedimento || {}).titulo || '', k.whatsapp || k.clinica_tel ? '' : 'contatos a preencher'].filter(Boolean).join(' · '); }
     return (c.texto || '').slice(0, 110) + ((c.texto || '').length > 110 ? '…' : '');
   }
@@ -2213,6 +2247,12 @@
   }
   async function salvarModelo(m) {
     const salvo = await DB.modelos.save(m);
+    // só um padrão de etapas por tratamento
+    if (salvo.tipo === 'etapas' && ((salvo.conteudo || {}).protocolos || []).length) {
+      for (const o of S.modelos.filter(x => x.tipo === 'etapas' && x.id !== salvo.id && ((x.conteudo || {}).protocolos || []).some(p => salvo.conteudo.protocolos.includes(p)))) {
+        await DB.modelos.save({ ...o, conteudo: { ...o.conteudo, protocolos: o.conteudo.protocolos.filter(p => !salvo.conteudo.protocolos.includes(p)) } });
+      }
+    }
     // só um texto automático por campo
     if (salvo.tipo === 'texto' && (salvo.conteudo || {}).auto) {
       for (const o of S.modelos.filter(x => x.tipo === 'texto' && x.id !== salvo.id && (x.conteudo || {}).campo === salvo.conteudo.campo && (x.conteudo || {}).auto)) {
@@ -2438,7 +2478,7 @@
     const lst = modelosDo(filtroModelo);
     let corpo;
     if (!lst.length) {
-      corpo = `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nada em “${esc(nomeT)}” ainda</h3><p>${{ prescricao: 'Selecione medicamentos do seu banco, ajuste a posologia e salve com um nome. Depois, na receita de qualquer paciente, é só tocar em “Usar receita padrão”.', exames: 'Monte pacotes de exames (ex.: rotina anual, investigação de infertilidade) com a indicação clínica.', atestado: 'Atestados com campos automáticos: nome, CPF, data e hora entram sozinhos; os dias de afastamento são perguntados.', texto: 'Textos padrão para qualquer campo da consulta — exame físico normal, exame ginecológico, conduta… Marque como automático para já vir preenchido.', orientacao: 'Folhetos de orientação por protocolo (inseminação, punção, transferência…), com datas calculadas sozinhas a partir do dia do procedimento.', orcamento: 'Orçamentos prontos com honorários, procedimentos e medicações: escolha, ajuste os valores e gere o PDF para a paciente.', ciclo: 'Os ciclos que você usa na maioria das pacientes: medicações, doses, ultrassons, exames, reta final e procedimento, tudo contado a partir do Dia 01. Na consulta de fertilidade, toque em “Usar protocolo padrão” e informe só a data do Dia 01.', livreto: 'O livreto do ciclo para a paciente: capa, etapas, cuidados, calendário de medicações com as datas do ciclo, reta final, jejum e orientações para o dia. Os textos ficam aqui; as medicações e datas vêm da consulta de fertilidade.' }[filtroModelo]}</p>
+      corpo = `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nada em “${esc(nomeT)}” ainda</h3><p>${{ prescricao: 'Selecione medicamentos do seu banco, ajuste a posologia e salve com um nome. Depois, na receita de qualquer paciente, é só tocar em “Usar receita padrão”.', exames: 'Monte pacotes de exames (ex.: rotina anual, investigação de infertilidade) com a indicação clínica.', atestado: 'Atestados com campos automáticos: nome, CPF, data e hora entram sozinhos; os dias de afastamento são perguntados.', texto: 'Textos padrão para qualquer campo da consulta — exame físico normal, exame ginecológico, conduta… Marque como automático para já vir preenchido.', orientacao: 'Folhetos de orientação por protocolo (inseminação, punção, transferência…), com datas calculadas sozinhas a partir do dia do procedimento.', orcamento: 'Orçamentos prontos com honorários, procedimentos e medicações: escolha, ajuste os valores e gere o PDF para a paciente.', ciclo: 'Os ciclos que você usa na maioria das pacientes: medicações, doses, ultrassons, exames, reta final e procedimento, tudo contado a partir do Dia 01. Na consulta de fertilidade, toque em “Usar protocolo padrão” e informe só a data do Dia 01.', etapas: 'As etapas que saem desenhadas no livreto (“As etapas do seu ciclo”), uma por linha. Na consulta de fertilidade, toque no padrão em “Etapas no livreto” e ajuste o que for diferente para a paciente.', livreto: 'O livreto do ciclo para a paciente: capa, etapas, cuidados, calendário de medicações com as datas do ciclo, reta final, jejum e orientações para o dia. Os textos ficam aqui; as medicações e datas vêm da consulta de fertilidade.' }[filtroModelo]}</p>
         <div class="actions" style="justify-content:center"><button class="btn btn-primary" data-x="novo">${ICON.plus}Criar modelo</button><button class="btn btn-ghost" data-x="basicos">Restaurar sugestões</button></div></div>`;
     } else if (filtroModelo === 'texto') {
       const grupos = {}; lst.forEach(m => { const k = campoDoPadrao((m.conteudo || {}).campo) || 'outros'; (grupos[k] = grupos[k] || []).push(m); });
@@ -2487,9 +2527,10 @@
     if (M.tipo === 'texto') { c.campo = c.campo || 'anotacoes'; c.texto = c.texto || ''; }
     if (M.tipo === 'orientacao') { c.titulo = c.titulo ?? ''; c.referencia = c.referencia || ''; c.texto = c.texto || ''; }
     if (M.tipo === 'orcamento') Object.assign(c, { ...orcamentoVazio(), ...pickOrc(c) });
+    if (M.tipo === 'etapas') { c.etapas = c.etapas || ''; c.protocolos = c.protocolos || []; }
     if (M.tipo === 'ciclo') { const k = { ...padraoVazio(), ...c }; k.procedimento = { dia: '', hora: '', ...(c.procedimento || {}) }; Object.assign(c, k); }
     if (M.tipo === 'livreto') { const base = novo ? JSON.parse(JSON.stringify((baseLivretos()[0] || {}).conteudo || {})) : {}; delete base.sugerido; base.protocolos = []; const k = { ...livretoVazio(), ...base, ...c }; k.contatos = { ...(base.contatos || {}), ...(c.contatos || {}) }; k.procedimento = { ...(base.procedimento || {}), ...(c.procedimento || {}) }; Object.assign(c, k); }
-    const nomeT = { prescricao: 'receita padrão', exames: 'pacote de exames', atestado: 'atestado', texto: 'texto padrão', orientacao: 'folheto de orientação', orcamento: 'orçamento', livreto: 'livreto do ciclo', ciclo: 'protocolo do ciclo' }[M.tipo];
+    const nomeT = { prescricao: 'receita padrão', exames: 'pacote de exames', atestado: 'atestado', texto: 'texto padrão', orientacao: 'folheto de orientação', orcamento: 'orçamento', livreto: 'livreto do ciclo', ciclo: 'protocolo do ciclo', etapas: 'etapas do livreto' }[M.tipo];
     const VARS = ['paciente', 'cpf', 'data', 'hora', 'dias', 'idade', 'clinica'];
     let corpo = `<form id="md-f" class="stack" novalidate>${campo('Nome do modelo *', `<input id="md-nome" value="${esc(M.nome)}" placeholder="${{ prescricao: 'Ex.: Candidíase vulvovaginal', exames: 'Ex.: Rotina ginecológica anual', atestado: 'Ex.: Afastamento', texto: 'Ex.: Exame ginecológico normal', orientacao: 'Ex.: Inseminação intrauterina', orcamento: 'Ex.: Inseminação intrauterina', livreto: 'Ex.: Livreto — FIV na Clínica Vida', ciclo: 'Ex.: FIV antagonista — 225 UI' }[M.tipo]}">`)}`;
     if (M.tipo === 'prescricao') corpo += `${medsPainelHTML('mdp')}<p class="label">Medicamentos desta receita padrão</p><ol class="rx-list" id="md-rx"></ol><div class="actions"><button type="button" class="btn btn-ghost" data-m="rx-add">${ICON.plus}Adicionar medicamento</button></div>${campo('Orientações', `<textarea id="md-or" rows="4">${esc(c.orientacoes)}</textarea>`)}`;
@@ -2499,6 +2540,10 @@
     if (M.tipo === 'orientacao') corpo += folhetoCamposHTML('mdf', c, { modelo: true });
     if (M.tipo === 'orcamento') corpo += orcamentoCamposHTML('mdo', c);
     if (M.tipo === 'ciclo') corpo += `<p class="small muted">Tudo é contado em dias a partir do Dia 01 (o primeiro dia da estimulação). Na paciente, você escolhe este protocolo e informa só a data do Dia 01: as datas dos ultrassons, dos exames, da reta final e do procedimento saem calculadas.</p>${cicloCamposHTML('mdc', c, { relativo: true })}`;
+    if (M.tipo === 'etapas') corpo += `${campo('Etapas — uma por linha, na ordem do tratamento (o ícone é escolhido pelo texto)', `<textarea id="md-et" rows="10">${esc(c.etapas)}</textarea>`)}
+      <p class="label">Como fica no livreto</p><div class="etapas-previa" id="md-et-prev" aria-hidden="true"></div>
+      <fieldset class="lv-protocolos"><legend class="label">Já vem escolhido para o tratamento</legend><div class="checks">${PROTOCOLOS.filter(p => p !== 'Outro').map(p => `<label class="check"><input type="checkbox" data-etp="${esc(p)}" ${(c.protocolos || []).includes(p) ? 'checked' : ''}> ${esc(p)}</label>`).join('')}</div></fieldset>
+      <p class="small muted">Sem tratamento marcado, o padrão aparece só como opção para tocar na paciente.</p>`;
     if (M.tipo === 'livreto') corpo += `<p class="small muted">Os textos abaixo saem no livreto de todas as pacientes que usarem este modelo. Tenha um modelo por tratamento (e, se os contatos mudarem, por clínica).</p>${livretoCamposHTML('mdl', c)}`;
     corpo += `</form>`;
     abrirDialogo({
@@ -2513,12 +2558,14 @@
         if (M.tipo === 'orcamento') ligarOrcamento(d, c);
         if (M.tipo === 'livreto') ligarLivreto(d, c);
         if (M.tipo === 'ciclo') ligarCiclo(d, c, null);
+        if (M.tipo === 'etapas') { const ta = d.querySelector('#md-et'), pv = d.querySelector('#md-et-prev'); const ve = () => previaEtapas(pv, linhasEtapas(ta.value)); ta.addEventListener('input', ve); ve(); }
         const ler = () => {
           M.nome = d.querySelector('#md-nome').value.trim();
           if (M.tipo === 'prescricao') c.orientacoes = d.querySelector('#md-or').value;
           if (M.tipo === 'exames') c.indicacao = d.querySelector('#md-ind').value;
           if (M.tipo === 'atestado') { c.titulo = d.querySelector('#md-tit').value.trim(); c.texto = d.querySelector('#md-tx').value; }
           if (M.tipo === 'texto') { c.campo = d.querySelector('#md-campo').value; c.texto = d.querySelector('#md-tx').value; c.auto = d.querySelector('#md-auto').checked; }
+          if (M.tipo === 'etapas') { c.etapas = linhasEtapas(d.querySelector('#md-et').value).join('\n'); c.protocolos = $$('[data-etp]', d).filter(i => i.checked).map(i => i.dataset.etp); }
         };
         d.addEventListener('input', e => {
           const el = e.target;
@@ -2558,7 +2605,8 @@
             else if (M.tipo === 'exames') gerarEmostrar({ ...base, tipo: 'exames', exames: c.exames, indicacao: c.indicacao }, 'Exemplo do modelo');
             else if (M.tipo === 'orientacao') { const ref = new Date(); ref.setDate(ref.getDate() + 3); ref.setHours(9, 0, 0, 0); gerarEmostrar({ ...base, tipo: 'orientacoes', titulo: c.titulo, orientacoes: PDF.resolverDatas(tx, ref) }, `Exemplo (datas a partir de ${PDF.dataExtenso(ref)}, 9h00)`); }
             else if (M.tipo === 'orcamento') gerarEmostrar({ ...base, tipo: 'orcamento', ...pickOrc(c), desconto: parseValor(c.desconto) || 0, itens: c.itens.filter(i => (i.descricao || '').trim()).map(i => ({ ...i, valor: Number(i.valor) || 0 })) }, 'Exemplo do modelo');
-            else if (M.tipo === 'ciclo') { const h = new Date(); h.setDate(h.getDate() + 2); const ci = padraoParaCiclo(c, isoDe(h)); gerarEmostrar({ ...base, tipo: 'livreto', livreto: JSON.parse(JSON.stringify((modeloLivretoPara(ci) || {}).conteudo || {})), ciclo: ci, rotuloArquivo: 'Livreto do ciclo' }, `Exemplo do livreto (Dia 01 em ${fmtData(isoDe(h))})`); }
+            else if (M.tipo === 'ciclo') { const h = new Date(); h.setDate(h.getDate() + 2); const ci = padraoParaCiclo(c, isoDe(h)); if (!Array.isArray(ci.etapas) && padraoEtapasPara(ci)) ci.etapas = etapasDoModelo(ci); gerarEmostrar({ ...base, tipo: 'livreto', livreto: JSON.parse(JSON.stringify((modeloLivretoPara(ci) || {}).conteudo || {})), ciclo: ci, rotuloArquivo: 'Livreto do ciclo' }, `Exemplo do livreto (Dia 01 em ${fmtData(isoDe(h))})`); }
+            else if (M.tipo === 'etapas') { const ci = cicloExemplo((c.protocolos || [])[0]); ci.etapas = linhasEtapas(c.etapas).map(texto => ({ texto, ativa: true })); gerarEmostrar({ ...base, tipo: 'livreto', livreto: JSON.parse(JSON.stringify((modeloLivretoPara(ci) || {}).conteudo || {})), ciclo: ci, rotuloArquivo: 'Livreto do ciclo' }, 'Exemplo do livreto (ciclo fictício)'); }
             else if (M.tipo === 'livreto') gerarEmostrar({ ...base, tipo: 'livreto', livreto: JSON.parse(JSON.stringify(c)), ciclo: cicloExemplo((c.protocolos || [])[0]), rotuloArquivo: 'Livreto do ciclo' }, 'Exemplo do livreto (ciclo fictício)');
             else gerarEmostrar({ ...base, tipo: 'atestado', titulo: c.titulo, texto: tx }, 'Exemplo do modelo');
           } else if (x === 'del') {
@@ -2574,7 +2622,7 @@
             if (M.tipo === 'orcamento') c.itens = c.itens.filter(it => (it.descricao || '').trim());
             if (M.tipo === 'livreto') c.cuidados = (c.cuidados || []).filter(k => (k.titulo || '').trim() || (k.texto || '').trim());
             if (M.tipo === 'ciclo') { c.meds = (c.meds || []).filter(m => (m.nome || '').trim()); c.controles = (c.controles || []).filter(k => k.dia); c.final = (c.final || []).filter(f => (f.med || '').trim()); }
-            const vazio = M.tipo === 'prescricao' ? !c.itens.length && !c.orientacoes.trim() : M.tipo === 'exames' ? !c.exames.length : M.tipo === 'orcamento' ? !c.itens.length : M.tipo === 'livreto' ? !String(c.titulo || '').trim() && !String(c.etapas || '').trim() : M.tipo === 'ciclo' ? !(c.meds || []).some(m => (m.nome || '').trim()) : !String(c.texto).trim();
+            const vazio = M.tipo === 'prescricao' ? !c.itens.length && !c.orientacoes.trim() : M.tipo === 'exames' ? !c.exames.length : M.tipo === 'orcamento' ? !c.itens.length : M.tipo === 'livreto' ? !String(c.titulo || '').trim() && !String(c.etapas || '').trim() : M.tipo === 'etapas' ? !linhasEtapas(c.etapas).length : M.tipo === 'ciclo' ? !(c.meds || []).some(m => (m.nome || '').trim()) : !String(c.texto).trim();
             if (vazio) { toast('O modelo está vazio — preencha o conteúdo antes de salvar.', true); if (M.tipo === 'orcamento') { const ad = d.querySelector('[data-o="add"]'); if (ad) ad.click(); } if (M.tipo === 'prescricao' && !c.itens.length) { c.itens.push(copiaItem({})); drawRx(); } if (M.tipo === 'exames' && !c.exames.length) { c.exames.push({ nome: '' }); drawEx(); } return; }
             await ocupado(b, async () => {
               try { await salvarModelo({ ...(novo ? {} : { id: orig.id }), tipo: M.tipo, nome: M.nome, conteudo: { ...c, sugerido: false } }); toast(novo ? 'Modelo criado.' : 'Modelo salvo como seu padrão.'); fechar(); depois && depois(); } catch (err) { falha(err); }
@@ -2938,8 +2986,8 @@
     S.favoritos = await DB.favoritos.list(); atualizarListaMedicamentos();
     return faltam.length;
   }
-  const SUGESTOES_VERSAO = 5; // 2 = folhetos e orçamentos; 3 = livretos do ciclo; 4 = protocolos do ciclo; 5 = roteiro do campo único da consulta
-  const NOVOS_POR_VERSAO = { 2: ['orientacao', 'orcamento'], 3: ['livreto'], 4: ['ciclo'], 5: ['texto|Roteiro da consulta'] };
+  const SUGESTOES_VERSAO = 6; // 2 = folhetos e orçamentos; 3 = livretos do ciclo; 4 = protocolos do ciclo; 5 = roteiro do campo único da consulta; 6 = padrões de etapas
+  const NOVOS_POR_VERSAO = { 2: ['orientacao', 'orcamento'], 3: ['livreto'], 4: ['ciclo'], 5: ['texto|Roteiro da consulta'], 6: ['etapas'] };
   async function iniciarModelos() {
     if (S.perfil.modelos_iniciados && (S.perfil.sugestoes_versao || 1) < SUGESTOES_VERSAO) {
       try {

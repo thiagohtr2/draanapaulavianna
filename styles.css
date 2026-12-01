@@ -487,5 +487,7 @@ dialog.wide { width: min(980px, calc(100vw - 24px)); }
 .etapa-item.off .etapa-txt { color: var(--muted); text-decoration: line-through; }
 .etapa-item.off .etapa-ic { opacity: .45; }
 .etapa-item .orc-btns { flex: none; margin-left: 0; }
+.etapas-padroes { display: grid; gap: var(--s2); }
+.etapas-padroes .chip[aria-pressed="true"] { background: var(--wine); border-color: var(--wine); color: #fff; }
 .etapa-nova { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-end; }
 .etapa-nova .field { flex: 1 1 14rem; min-width: 0; }

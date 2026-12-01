@@ -156,16 +156,25 @@ async def rodar(b, BASE, W):
     await pg.click('[data-x="livreto-previa"]')
     T.check((await dlg_titulo(pg) or '').startswith('Pré-visualização do livreto'), 'livreto com a punção a definir'); await fechar(pg)
     # etapas da paciente: desmarcar uma, acrescentar outra; a prévia acompanha e o prontuário guarda
+    T.check([await pg.locator('#ciclo-corpo .etapa-p').nth(i).text_content() for i in (4, 8)] == ['5Checagens hormonais', '9Teste de gravidez (beta-hCG)'] and await pg.locator('#ciclo-corpo [data-epad][aria-pressed="true"]').text_content() == 'FIV com transferência a fresco', 'FIV já vem com o padrão “transferência a fresco”')
     await pg.locator('#ciclo-corpo .etapa-item:has-text("Transferência") input').uncheck()
-    await pg.click('#ciclo-corpo [data-eadd="Congelamento dos embriões"]'); await pg.wait_for_timeout(1600)
+    await pg.click('#ciclo-corpo [data-eadd="Vitrificação de embriões"]'); await pg.wait_for_timeout(1600)
     et = await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>(c.registro.ciclo_tratamento.etapas||[]).filter(e=>e.ativa!==false).map(e=>e.texto))")
     nprev = await pg.locator('#ciclo-corpo .etapa-p').count()
-    T.check(len(et) == 9 and 'Transferência embrionária' not in et and et[-2:] == ['Congelamento dos embriões', 'Teste de gravidez (beta-hCG)'] and nprev == 9, 'etapas escolhidas para a paciente (prévia e prontuário)', str(et))
+    T.check(len(et) == 9 and 'Transferência embrionária' not in et and et[-2:] == ['Vitrificação de embriões', 'Teste de gravidez (beta-hCG)'] and nprev == 9, 'etapas escolhidas para a paciente (prévia e prontuário)', str(et))
     await pg.click('[data-x="livreto-previa"]')
     T.check((await dlg_titulo(pg) or '').startswith('Pré-visualização do livreto'), 'livreto com as etapas da paciente'); await fechar(pg)
     await pg.click('#ciclo-corpo [data-cx="etapas-modelo"]'); await pg.wait_for_timeout(1500)
     volta = await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>c.registro.ciclo_tratamento.etapas == null)")
-    T.check(volta and await pg.locator('#ciclo-corpo .etapa-p').count() == 9 and await pg.locator('#ciclo-corpo .etapa-item.off').count() == 0, 'voltar às etapas do modelo')
+    T.check(volta and await pg.locator('#ciclo-corpo .etapa-p').count() == 9 and await pg.locator('#ciclo-corpo .etapa-item.off').count() == 0, 'voltar ao padrão do tratamento')
+    # padrões de etapas: um toque troca a lista inteira (e a prévia)
+    await pg.click('#ciclo-corpo [data-epad] >> text=FIV com PGT-A'); await pg.wait_for_timeout(1600)
+    et = await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>(c.registro.ciclo_tratamento.etapas||[]).map(e=>e.texto))")
+    T.check(len(et) == 9 and et[-2:] == ['Biópsia embrionária', 'Vitrificação de embriões'] and await pg.locator('#ciclo-corpo .etapa-p').count() == 9 and await pg.locator('#ciclo-corpo [data-epad][aria-pressed="true"]').text_content() == 'FIV com PGT-A', 'padrão de etapas “FIV com PGT-A” aplicado', str(et))
+    await pg.click('#ciclo-corpo [data-cx="etapas-salvar"]'); await pg.wait_for_timeout(300)
+    await pg.fill('#se-nome', 'Meu padrão de etapas'); await pg.click('dialog[open] [data-ok]'); await pg.wait_for_timeout(700)
+    n = await pg.evaluate("DB.modelos.list().then(l=>l.filter(m=>m.tipo==='etapas').length)")
+    T.check(n == 5 and await pg.locator('#ciclo-corpo [data-epad]').count() == 5, 'salvar as etapas da paciente como novo padrão', str(n))
     await pg.wait_for_timeout(1500)
     # nova consulta de fertilidade traz o ciclo em andamento
     pac = await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>c.paciente_id)")
@@ -182,7 +191,7 @@ async def rodar(b, BASE, W):
     await fechar(pg)
 
     # ---- modelos: “Ver PDF”
-    for tm in ['prescricao', 'exames', 'atestado', 'orientacao', 'ciclo', 'livreto', 'orcamento']:
+    for tm in ['prescricao', 'exames', 'atestado', 'orientacao', 'ciclo', 'etapas', 'livreto', 'orcamento']:
         await pg.goto(BASE + '#modelos'); await pg.wait_for_timeout(300); await pg.click(f'[data-tm="{tm}"]')
         await pg.click('[data-mid] >> nth=0'); await pg.wait_for_timeout(300); await pg.click('dialog[open] [data-m="prev"]')
         T.check(await pg.locator('dialog[open] iframe, dialog[open] a[download], dialog[open] [data-save]').count() > 0 or bool(await dlg_titulo(pg)), f'“Ver PDF” do modelo ({tm})')

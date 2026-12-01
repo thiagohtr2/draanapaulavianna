@@ -864,9 +864,9 @@
   }
 
   /* ---------- ícones vetoriais (grade de 24, traço arredondado) ---------- */
-  const ICONES_LIVRETO = ['consulta', 'exames', 'ultrassom', 'injecao', 'puncao', 'laboratorio', 'transferencia', 'coracao', 'atividade', 'rotina', 'alarme', 'alcool', 'gelo', 'estetica', 'geladeira', 'aviso', 'medicacao', 'telefone', 'mensagem', 'email', 'acompanhante', 'jejum', 'calendario', 'documento'];
+  const ICONES_LIVRETO = ['consulta', 'exames', 'hormonio', 'ultrassom', 'injecao', 'puncao', 'laboratorio', 'biopsia', 'transferencia', 'coracao', 'atividade', 'rotina', 'alarme', 'alcool', 'gelo', 'estetica', 'geladeira', 'aviso', 'medicacao', 'telefone', 'mensagem', 'email', 'acompanhante', 'jejum', 'calendario', 'documento'];
   const ICONE_PALAVRA = [
-    [/^(?!.*transfer).*(congel|vitrific)/, 'gelo'], [/bi[óo]psia|pgt|gen[ée]tic/, 'laboratorio'],
+    [/^(?!.*transfer).*(congel|vitrific)/, 'gelo'], [/bi[óo]psia|pgt|gen[ée]tic/, 'biopsia'], [/horm[ôo]n|dosage|estradiol|checage/, 'hormonio'],
     [/gatilho|indu[çc][ãa]o (final|da ovula)|esquec|alarme/, 'alarme'], [/ultrass|controle|monitor/, 'ultrassom'], [/pun[çc]|capta|[óo]vulo/, 'puncao'],
     [/transfer|embri/, 'transferencia'], [/beta|gravidez|positivo/, 'coracao'], [/laborat|fertiliza|cultivo/, 'laboratorio'],
     [/estimul|inje|aplica|medica|progesterona|endom|l[úu]tea/, 'injecao'], [/insemina/, 'laboratorio'], [/rela[çc][ãa]o|coito|f[ée]rtil/, 'coracao'],
@@ -910,6 +910,11 @@
       case 'acompanhante': c(9, 7.5, 3.3); arco(9, 20.5, 6.8, 200, 340); c(16.6, 8.6, 2.7); arco(16.6, 20.6, 5.2, 235, 330); break;
       case 'jejum': c(13, 12, 5); l(4, 3, 4, 21); l(2.4, 3, 2.4, 7.4); l(5.6, 3, 5.6, 7.4); arco(4, 7.4, 1.6, 0, 180); l(21, 3, 21, 21); cam([['M', 21, 3], ['C', 23, 5, 23, 9, 21, 10]]); break;
       case 'calendario': rr(3.5, 5, 17, 15.5, 2); l(3.5, 9.5, 20.5, 9.5); l(8, 3, 8, 7); l(16, 3, 16, 7); c(8.5, 14.2, 0.7, 'F'); c(12, 14.2, 0.7, 'F'); c(15.5, 14.2, 0.7, 'F'); break;
+      case 'hormonio': // dois tubos de exame, com níveis diferentes
+        cam([['M', 5.5, 3], ['L', 5.5, 17.6], ['C', 5.5, 19.6, 6.6, 21, 8, 21], ['C', 9.4, 21, 10.5, 19.6, 10.5, 17.6], ['L', 10.5, 3]]); l(4.2, 3, 11.8, 3); l(5.5, 11, 10.5, 11);
+        cam([['M', 13.5, 3], ['L', 13.5, 17.6], ['C', 13.5, 19.6, 14.6, 21, 16, 21], ['C', 17.4, 21, 18.5, 19.6, 18.5, 17.6], ['L', 18.5, 3]]); l(12.2, 3, 19.8, 3); l(13.5, 14.5, 18.5, 14.5); break;
+      case 'biopsia': // embrião com a pipeta de biópsia
+        c(14.6, 14.6, 7.2); c(12.5, 13.2, 2.2); c(16.7, 13.2, 2.2); c(14.6, 17.1, 2.2); l(3, 1.4, 9.5, 8.8); l(1.4, 3, 8.8, 9.5); c(5.6, 5.6, 1, 'F'); break;
       case 'documento': rr(5, 2.5, 14, 19, 2); l(8.5, 8, 15.5, 8); l(8.5, 12, 15.5, 12); l(8.5, 16, 13, 16); break;
       default: c(12, 12, 3, 'F');
     }

@@ -124,8 +124,13 @@ e horário), data e horário do procedimento, jejum calculado e orientações pa
 - **Etapas de cada paciente**: em “Etapas no livreto”, marque só as etapas que a paciente vai fazer,
   mude a ordem pelas setas e acrescente outras (sugestões como “Congelamento dos embriões” e
   “Biópsia embrionária (PGT-A)”, ou qualquer texto). A prévia mostra o desenho como sai no livreto —
-  numeração, ícones e linhas (até 5 por linha, equilibradas). Sem mexer, valem as etapas do modelo;
-  “Voltar às etapas do modelo” desfaz a escolha. Protocolos padrão guardam as etapas escolhidas.
+  numeração, ícones e linhas (até 5 por linha, equilibradas). Protocolos padrão guardam as etapas escolhidas.
+- **Padrões de etapas** (Modelos → Etapas do livreto): FIV com transferência a fresco, FIV com
+  congelamento de embriões, FIV com PGT-A e Preservação da fertilidade. Na paciente, um toque no padrão
+  troca a lista inteira; o padrão marcado para o tratamento já vem escolhido (FIV / ICSI → transferência a
+  fresco; Congelamento de óvulos → preservação da fertilidade). “Salvar estas etapas como padrão” cria um
+  novo a partir da paciente; “Voltar ao padrão do tratamento” desfaz a escolha. Sem padrão para o
+  tratamento, valem as etapas escritas no modelo do livreto.
 - **Data da punção a definir**: marque “Data ainda a definir” e o livreto sai com “Punção: a definir” na
   capa e um espaço para a paciente anotar o dia e o horário; as datas da reta final (que dependem da
   punção) ficam em branco. Quando marcar, desmarque a opção, informe a data e use “Gatilho 36 h antes”.

@@ -388,7 +388,7 @@ revoke all on public.envios from anon;
 -- =====================================================================
 alter table public.modelos drop constraint if exists modelos_tipo_check;
 alter table public.modelos add constraint modelos_tipo_check
-  check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo'));
+  check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo','etapas'));
 alter table public.documentos drop constraint if exists documentos_tipo_check;
 alter table public.documentos add constraint documentos_tipo_check
   check (tipo in ('receita','exames','atestado','orientacoes','registro','orcamento','livreto'));
@@ -457,7 +457,7 @@ alter table public.consultas add column if not exists valor   numeric(10,2) chec
 -- =====================================================================
 alter table public.modelos drop constraint if exists modelos_tipo_check;
 alter table public.modelos add constraint modelos_tipo_check
-  check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo'));
+  check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo','etapas'));
 alter table public.documentos drop constraint if exists documentos_tipo_check;
 alter table public.documentos add constraint documentos_tipo_check
   check (tipo in ('receita','exames','atestado','orientacoes','registro','orcamento','livreto'));
@@ -468,10 +468,19 @@ alter table public.documentos add constraint documentos_tipo_check
 -- =====================================================================
 alter table public.modelos drop constraint if exists modelos_tipo_check;
 alter table public.modelos add constraint modelos_tipo_check
-  check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo'));
+  check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo','etapas'));
 -- =====================================================================
 --  v9 — a especialidade da marca passa a ser "Ginecologia e Reprodução".
 --  (O perfil que já existia foi atualizado uma vez, na migração aplicada;
 --   aqui fica só o novo padrão, para não sobrescrever o que a médica escolher no Perfil.)
 -- =====================================================================
 alter table public.perfis alter column especialidade set default 'Ginecologia e Reprodução';
+-- =====================================================================
+--  v10 — padrões de etapas do livreto: modelos do tipo 'etapas'
+--  (conteudo = { etapas: texto, uma por linha; protocolos: tratamentos em que
+--  já vêm escolhidos }). As listas do v4, v7 e v8 acima já incluem 'etapas',
+--  para o arquivo continuar rodando de novo sem erro.
+-- =====================================================================
+alter table public.modelos drop constraint if exists modelos_tipo_check;
+alter table public.modelos add constraint modelos_tipo_check
+  check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo','etapas'));
