@@ -38,8 +38,13 @@ Depois aponte um domínio próprio, se quiser.
 4. **Pacientes → Nova paciente** → vincular às clínicas → **Nova consulta**.
 
 ## Modelos e textos padrão
+- **A consulta tem um campo só, “Anotações”**, para escrever tudo (queixa, história, exame, exames
+  trazidos, hipótese, conduta) — com ditado por voz e **Padrões**. O padrão “Roteiro da consulta” traz os
+  tópicos prontos para preencher. Rascunhos antigos, com um campo para cada parte, são reunidos nas
+  anotações ao abrir; consultas finalizadas continuam como foram registradas.
 - **Modelos** (menu): prescrições prontas, pacotes de exames, atestados e textos padrão
-  de qualquer campo da consulta (exame físico, exame ginecológico, conduta…).
+  das anotações da consulta, das orientações e da ficha. Os textos antigos de cada parte (exame físico,
+  conduta…) continuam valendo e entram nas anotações com o rótulo (“Exame físico: …”).
 - No primeiro acesso, a conta recebe **modelos sugeridos** para todos os campos e documentos
   (selo “Sugerido”). Abra, ajuste e salve: vira o seu padrão. “Restaurar sugestões” traz de volta
   as que tiverem sido apagadas.
@@ -100,8 +105,9 @@ Marcação do texto (uma instrução por linha):
 | `{data_ref}` `{hora_ref}` | a própria data e hora de referência |
 
 ## Livreto do ciclo (fertilidade)
-O guia da paciente para o tratamento, em PDF com a identidade visual: capa ilustrada (“Jornada do
-tratamento”), boas-vindas, etapas do ciclo com ícones, cuidados durante o tratamento, medicações a
+O guia da paciente para o tratamento, em PDF com a identidade visual: capa oficial (“Meu ciclo”, a
+ilustração do caminho com as flores, em `assets/capa-livreto.jpg`; nome da paciente, início e punção
+escritos por cima), boas-vindas, etapas do ciclo com ícones, cuidados durante o tratamento, medicações a
 suspender antes da sedação, **calendário de medicações com as datas do ciclo** (cada aplicação com um
 círculo para a paciente marcar), ultrassons e exames de controle, medicações compradas, próximos
 controles, contatos da equipe, recado da médica, **reta final** (bloqueio, gatilho, antibiótico, com dia
@@ -115,6 +121,9 @@ e horário), data e horário do procedimento, jejum calculado e orientações pa
   medicações com dose, via, horário e dias (atalhos para Gonal-f, Menopur, Cetrotide…), controles,
   data do procedimento e medicações da reta final. **Gatilho 36 h antes** calcula o gatilho a partir da
   punção (e, se estiverem sem data, o bloqueio no mesmo dia e o antibiótico na véspera).
+- **Data da punção a definir**: marque “Data ainda a definir” e o livreto sai com “Punção: a definir” na
+  capa e um espaço para a paciente anotar o dia e o horário; as datas da reta final (que dependem da
+  punção) ficam em branco. Quando marcar, desmarque a opção, informe a data e use “Gatilho 36 h antes”.
 - **Salvar e gerar livreto** guarda o PDF na ficha (aba Documentos), pronto para enviar por WhatsApp ou
   e-mail. **Montar receita com estas medicações** cria a receita com as mesmas medicações e posologias.
 - O ciclo fica no prontuário e **passa sozinho para a próxima consulta de fertilidade** (enquanto o ciclo

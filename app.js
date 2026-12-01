@@ -579,7 +579,7 @@
         const y = new Date(c.data).getFullYear();
         if (y !== ano) { if (ano !== null) html += '</ol>'; html += `<p class="year">${y}</p><ol class="timeline">`; ano = y; }
         const cl = clinicaPorId(c.clinica_id); const r = c.registro || {};
-        const resumo = r.hipotese || r.motivo || '';
+        const resumo = r.hipotese || r.motivo || String(r.anotacoes || '').trim().split('\n')[0];
         const rt = rotCs[c.id];
         html += `<li class="${c.status}"><a class="row" href="#consulta-${esc(c.id)}"><span class="grow"><span class="title nome-selo">${fmtCurta(c.data)} · ${esc(rt.rotulo)}${seloArea(rt.area)}</span><span class="meta"><span>${fmtHora(c.data)}</span><span>${esc(cl ? cl.nome : '')}</span>${(n => n ? `<span>${n} ${n === 1 ? 'documento' : 'documentos'}</span>` : '')(docs.filter(d => d.consulta_id === c.id).length)}</span>${resumo ? `<span class="small wrap-any">${esc(resumo.length > 140 ? resumo.slice(0, 140) + '…' : resumo)}</span>` : ''}</span>${c.status === 'rascunho' ? '<span class="chip warn">Em andamento</span>' : '<span class="chip ok">Finalizada</span>'}</a></li>`;
       });
@@ -702,15 +702,35 @@
   window.addEventListener('beforeunload', e => { if (sujo || salvando) { salvarAgora(); e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') salvarAgora(); });
 
+  // um campo só para toda a consulta (pedido da médica); o ciclo e os documentos continuam à parte
   const SECOES = [
-    ['s-queixa', 'Queixa e história', r => r.motivo || r.hda],
-    ['s-gineco', 'Ginecológico e obstétrico', r => r.dum || r.ciclo || r.menarca || r.gestacoes || r.contracepcao || r.tentante || r.preventivo || r.gineco_obs],
-    ['s-exame', 'Exame físico', r => r.pa || r.peso || r.exame_fisico || r.exame_gineco],
-    ['s-result', 'Exames e resultados', r => r.resultados],
-    ['s-aval', 'Avaliação e conduta', r => r.hipotese || r.conduta || r.cid],
+    ['s-anot', 'Anotações da consulta', r => String(r.anotacoes || '').trim() || textoDosCamposAntigos(r)],
     ['s-ciclo', 'Ciclo e livreto', r => cicloTemConteudo(r.ciclo_tratamento)],
     ['s-docs', 'Documentos', r => DOCS_CONSULTA.length || docTemConteudo(r.doc_rascunho)]
   ];
+  // consultas antigas tinham um campo para cada parte (queixa, exame físico, conduta…)
+  const CAMPOS_ANTIGOS = [['motivo', 'Queixa'], ['hda', 'História'], ['gineco_obs', 'Gineco-obstétrico'], ['exame_fisico', 'Exame físico'], ['exame_gineco', 'Exame ginecológico'], ['resultados', 'Exames'], ['conduta', 'Conduta']];
+  const CHAVES_ANTIGAS = ['motivo', 'hda', 'dum', 'ciclo', 'menarca', 'gestacoes', 'partos', 'cesareas', 'abortos', 'contracepcao', 'tentante', 'preventivo', 'mamografia', 'gineco_obs', 'pa', 'fc', 'peso', 'altura', 'exame_fisico', 'exame_gineco', 'resultados', 'hipotese', 'cid', 'cid_desc', 'conduta', 'retorno'];
+  function textoDosCamposAntigos(r) {
+    const linha = (rot, v) => v && String(v).trim() ? `${rot}: ${String(v).trim()}` : '';
+    const gpa = ['gestacoes', 'partos', 'cesareas', 'abortos'].some(k => r[k]) ? `G${r.gestacoes || 0} PN${r.partos || 0} C${r.cesareas || 0} A${r.abortos || 0}` : '';
+    return [
+      linha('Queixa', r.motivo), linha('História', r.hda),
+      linha('Gineco-obstétrico', [r.dum && `DUM ${fmtData(r.dum)}`, r.ciclo && `ciclo ${r.ciclo}`, r.menarca && `menarca ${r.menarca}`, gpa, r.contracepcao && `contracepção: ${r.contracepcao}`, r.tentante && `tentando engravidar há ${r.tentante}`, r.preventivo && `último preventivo: ${r.preventivo}`, r.mamografia && `mamografia/USG: ${r.mamografia}`].filter(Boolean).join('; ')),
+      linha('Outras informações', r.gineco_obs),
+      linha('Sinais vitais', [r.pa && `PA ${r.pa} mmHg`, r.fc && `FC ${r.fc} bpm`, r.peso && `peso ${r.peso} kg`, r.altura && `altura ${r.altura} m`].filter(Boolean).join(' · ')),
+      linha('Exame físico', r.exame_fisico), linha('Exame ginecológico', r.exame_gineco), linha('Exames', r.resultados),
+      linha('Hipótese', [r.hipotese, r.cid ? `CID ${String(r.cid).toUpperCase()}${r.cid_desc ? ` — ${r.cid_desc}` : ''}` : ''].filter(Boolean).join(' · ')),
+      linha('Conduta', r.conduta), linha('Retorno', r.retorno)
+    ].filter(Boolean).join('\n');
+  }
+  // rascunho que ainda tem os campos antigos: tudo passa para as anotações (consulta finalizada não muda)
+  function juntarCamposAntigos(r) {
+    const t = textoDosCamposAntigos(r); const tinha = CHAVES_ANTIGAS.some(k => k in r);
+    if (t) r.anotacoes = [String(r.anotacoes || '').trim(), t].filter(Boolean).join('\n');
+    CHAVES_ANTIGAS.forEach(k => delete r[k]);
+    return tinha;
+  }
   let DOCS_CONSULTA = [];
 
   async function viewConsulta(main, id) {
@@ -739,10 +759,9 @@
 
   function edicaoConsulta(main) {
     const r = C.registro;
-    const v = k => esc(r[k] || '');
-    const inp = (rot, k, attrs = '') => campo(rot, `<input id="r-${k}" name="registro.${k}" value="${v(k)}" ${attrs}>`);
+    const juntou = juntarCamposAntigos(r) && !!String(r.anotacoes || '').trim();
     const fert = ehFertilidade(C);
-    const sec = (i, corpo) => { const [id, tit, fn] = SECOES[i]; const ciclo = id === 's-ciclo'; return `<details class="sec" id="${id}" ${['s-queixa', 's-aval', 's-docs'].includes(id) || (ciclo && fert) || fn(r, C) ? 'open' : ''} ${ciclo && !fert ? 'hidden' : ''}><summary><span class="num" aria-hidden="true">${i + 1}</span><h2>${tit}</h2>${ICON.down.replace('<svg', '<svg class="tog"')}</summary><div class="body">${corpo}</div></details>`; };
+    const sec = (i, corpo) => { const [id, tit, fn] = SECOES[i]; const ciclo = id === 's-ciclo'; return `<details class="sec" id="${id}" ${['s-anot', 's-docs'].includes(id) || (ciclo && fert) || fn(r, C) ? 'open' : ''} ${ciclo && !fert ? 'hidden' : ''}><summary><span class="num" aria-hidden="true">${i + 1}</span><h2>${tit}</h2>${ICON.down.replace('<svg', '<svg class="tog"')}</summary><div class="body">${corpo}</div></details>`; };
     main.innerHTML = `
       ${cabecalhoConsulta(`<span id="savestate" class="savestate" role="status">Rascunho salvo</span>`)}
       <div class="consulta-grid">
@@ -758,37 +777,10 @@
             ${faturamentoHTML()}
             <div style="margin-top:12px">${resumoFicha()}</div>
           </div>
-          ${sec(0, `<div class="stack">${areaTexto('r-motivo', 'registro.motivo', r.motivo, { rot: 'Queixa principal / motivo da consulta', linhas: 2 })}${areaTexto('r-hda', 'registro.hda', r.hda, { rot: 'História da doença atual', linhas: 5 })}</div>`)}
-          ${sec(1, `<div class="grid grid-3">
-              ${campo('DUM', `<input id="r-dum" name="registro.dum" type="date" value="${v('dum')}">`)}
-              ${inp('Ciclo menstrual', 'ciclo', 'placeholder="Ex.: regular, 28/5 dias"')}
-              ${inp('Menarca', 'menarca', 'placeholder="Idade"')}
-            </div>
-            <p class="label" style="margin:16px 0 6px">Gestações, partos e abortos</p>
-            <div class="gpa">${[['G', 'gestacoes', 'Gestações'], ['PN', 'partos', 'Partos normais'], ['C', 'cesareas', 'Cesáreas'], ['A', 'abortos', 'Abortos']].map(([s, k, t]) => campo(`<abbr title="${t}">${s}</abbr> <span class="sr-only">${t}</span>`, `<input id="r-${k}" name="registro.${k}" value="${v(k)}" inputmode="numeric" maxlength="2">`)).join('')}</div>
-            <div class="grid grid-2" style="margin-top:12px">
-              ${inp('Método contraceptivo', 'contracepcao')}
-              ${inp('Tempo tentando engravidar', 'tentante', 'placeholder="Ex.: 14 meses"')}
-              ${inp('Último preventivo (citologia)', 'preventivo')}
-              ${inp('Última mamografia / USG de mamas', 'mamografia')}
-            </div>
-            <div style="margin-top:12px">${areaTexto('r-gobs', 'registro.gineco_obs', r.gineco_obs, { rot: 'Outras informações ginecológicas e obstétricas', linhas: 3 })}</div>`)}
-          ${sec(2, `<div class="vitals">
-              ${inp('PA (mmHg)', 'pa', 'placeholder="120x80" inputmode="numeric"')}
-              ${inp('FC (bpm)', 'fc', 'inputmode="numeric"')}
-              ${inp('Peso (kg)', 'peso', 'inputmode="decimal"')}
-              ${inp('Altura (m)', 'altura', 'inputmode="decimal" placeholder="1,65"')}
-              ${campo('IMC', `<input id="r-imc" value="" readonly tabindex="-1" aria-live="polite">`)}
-            </div>
-            <div class="stack" style="margin-top:12px">${areaTexto('r-ef', 'registro.exame_fisico', r.exame_fisico, { rot: 'Exame físico geral e mamas', linhas: 3 })}${areaTexto('r-eg', 'registro.exame_gineco', r.exame_gineco, { rot: 'Exame ginecológico (especular e toque)', linhas: 3 })}</div>`)}
-          ${sec(3, areaTexto('r-res', 'registro.resultados', r.resultados, { rot: 'Resultados de exames trazidos (laboratório, ultrassom, outros)', linhas: 5 }))}
-          ${sec(4, `<div class="grid grid-3">
-              <div class="span-2">${inp('Hipótese diagnóstica', 'hipotese')}</div>
-              ${cidCampo('r-cid', r.cid, { attrs: 'name="registro.cid"', desc: r.cid_desc })}
-            </div>
-            <div class="stack" style="margin-top:12px">${areaTexto('r-cond', 'registro.conduta', r.conduta, { rot: 'Conduta e plano', linhas: 4 })}${inp('Retorno', 'retorno', 'placeholder="Ex.: 30 dias, com exames"')}</div>`)}
-          ${sec(5, `<p class="muted small">Medicações, controles e a data do procedimento deste ciclo. Ficam no prontuário, passam para a próxima consulta de fertilidade e montam o livreto da paciente: calendário de medicações, reta final, jejum e orientações.</p><div id="ciclo-corpo" style="margin-top:12px"></div>`)}
-          ${sec(6, `<p class="muted small">Cada documento é salvo na ficha da paciente, com data e hora, assim que você gera o PDF. Você pode emitir quantos precisar.</p>
+          ${sec(0, `<p class="muted small">Um campo só para tudo: queixa, história, exame, exames trazidos, hipótese, conduta. “Padrões” insere seus textos prontos e o microfone dita por voz.</p>
+            <div style="margin-top:12px">${areaTexto('r-anot', 'registro.anotacoes', r.anotacoes, { rot: 'Anotações', linhas: 14, ph: 'Queixa, história, exame físico, resultados, hipótese, conduta, retorno…' })}</div>`)}
+          ${sec(1, `<p class="muted small">Medicações, controles e a data do procedimento deste ciclo. Ficam no prontuário, passam para a próxima consulta de fertilidade e montam o livreto da paciente: calendário de medicações, reta final, jejum e orientações.</p><div id="ciclo-corpo" style="margin-top:12px"></div>`)}
+          ${sec(2, `<p class="muted small">Cada documento é salvo na ficha da paciente, com data e hora, assim que você gera o PDF. Você pode emitir quantos precisar.</p>
             <div id="docs-lista" style="margin-top:12px"></div>
             <p class="label" style="margin:16px 0 8px">Emitir documento</p>
             <div class="actions doc-tipos">${TIPOS_DOC.map(([t, rot]) => `<button type="button" class="btn btn-ghost" data-x="doc-novo" data-tipo="${t}" ${t === 'livreto' && !fert ? 'hidden' : ''}>${ICON.plus}${rot}</button>`).join('')}</div>
@@ -801,26 +793,21 @@
         </form>
       </div>`;
     const f = $('#f-consulta', main);
-    calcIMC(); mostrarCiclo(); marcarSecoes(); desenharDocsConsulta(); abrirEditorConsulta(); atualizarFaturamento(null);
+    mostrarCiclo(); marcarSecoes(); desenharDocsConsulta(); abrirEditorConsulta(); atualizarFaturamento(null);
+    if (juntou) { agendarSalvar(); toast('Os campos desta consulta foram reunidos no campo único de anotações.'); }
     $('#s-ciclo', main).addEventListener('ciclo-redesenhar', () => desenharCicloConsulta());
     $('#c-valor').addEventListener('blur', e => { if (e.target.value.trim()) e.target.value = fmtValor(parseValor(e.target.value)); });
 
     f.addEventListener('input', e => {
       const el = e.target;
       if (el.closest('#doc-editor')) return;
-      if (el.name && el.name.startsWith('registro.')) { const k = el.name.slice(9); C.registro[k] = el.type === 'checkbox' ? el.checked : el.value; if (k === 'peso' || k === 'altura') calcIMC(); if (k === 'cid' && !el.value) C.registro.cid_desc = ''; }
+      if (el.name && el.name.startsWith('registro.')) { const k = el.name.slice(9); C.registro[k] = el.type === 'checkbox' ? el.checked : el.value; }
       else if (el.name === 'tipo' || el.name === 'area') { C[el.name] = el.value; const rc = $('#ctx-selo'); if (rc) rc.innerHTML = seloArea(rotuloDaConsulta().area, rotuloDaConsulta().rotulo); if (el.name === 'area') mostrarCiclo(); }
       else if (el.name === 'data') { if (el.value) C.data = new Date(el.value).toISOString(); }
       else if (el.name === 'plano' || el.name === 'servico') { C[el.name] = el.value; atualizarFaturamento(el.name); }
       else if (el.name === 'valor') { C.valor = parseValor(el.value); atualizarFaturamento('valor'); }
       else if (el.name === 'clinica_id') { C.clinica_id = el.value; atualizarFaturamento('clinica'); if (!CP.clinicas.includes(el.value)) DB.pacientes.vincular(CP.id, el.value).then(() => CP.clinicas.push(el.value)).catch(falha); }
       else return;
-      agendarSalvar(); marcarSecoes();
-    });
-    f.addEventListener('cid-escolhido', e => {
-      if (e.target.id !== 'r-cid') return;
-      C.registro.cid = e.detail.codigo; C.registro.cid_desc = e.detail.descricao;
-      const h = $('#r-hipotese'); if (h && !h.value.trim()) { h.value = e.detail.descricao; C.registro.hipotese = e.detail.descricao; }
       agendarSalvar(); marcarSecoes();
     });
     f.addEventListener('click', async e => {
@@ -881,13 +868,6 @@
     if (focar) box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
-  function calcIMC() {
-    const out = $('#r-imc'); if (!out) return;
-    const p = parseFloat(String(C.registro.peso || '').replace(',', '.'));
-    let a = parseFloat(String(C.registro.altura || '').replace(',', '.'));
-    if (a > 3) a = a / 100;
-    out.value = p > 0 && a > 0 ? (p / (a * a)).toFixed(1).replace('.', ',') + ' kg/m²' : '';
-  }
   function marcarSecoes() { $$('.secnav a').forEach(a => { const s = SECOES.find(x => x[0] === a.dataset.sec); a.classList.toggle('filled', !!s[2](C.registro, C)); }); }
   // seção do ciclo: só em consulta de fertilidade (os dados ficam guardados se a área mudar)
   function mostrarCiclo() {
@@ -1265,9 +1245,10 @@
       <div class="actions"><button type="button" class="btn btn-ghost" data-cx="ctl-add">${ICON.plus}Adicionar controle</button></div>
       <h3 class="ciclo-tit" data-proc-tit>${esc(rotuloProc(ci.protocolo))}</h3>
       <div class="grid grid-2">
-        ${relativo ? campo('Dia do ciclo', `<input id="${pref}-pd" data-cp="dia" type="number" min="1" max="35" inputmode="numeric" value="${esc(pr.dia || '')}">`) : campo('Data', `<input id="${pref}-pd" data-cp="data" type="date" value="${esc(pr.data || '')}">`)}
-        ${campo('Horário', `<input id="${pref}-ph" data-cp="hora" type="time" value="${esc(pr.hora || '')}">`)}
+        ${relativo ? campo('Dia do ciclo', `<input id="${pref}-pd" data-cp="dia" type="number" min="1" max="35" inputmode="numeric" value="${esc(pr.dia || '')}" ${pr.a_definir ? 'disabled' : ''}>`) : campo('Data', `<input id="${pref}-pd" data-cp="data" type="date" value="${esc(pr.data || '')}" ${pr.a_definir ? 'disabled' : ''}>`)}
+        ${campo('Horário', `<input id="${pref}-ph" data-cp="hora" type="time" value="${esc(pr.hora || '')}" ${pr.a_definir ? 'disabled' : ''}>`)}
       </div>
+      <label class="check"><input type="checkbox" id="${pref}-pa" data-cp="a_definir" ${pr.a_definir ? 'checked' : ''}> Data ainda a definir — o livreto sai com “a definir” e espaço para anotar</label>
       <p class="label">Medicações da reta final</p>
       <p class="small muted">Bloqueio, gatilho, antibiótico… com dia e horário: saem em destaque no livreto e no calendário.</p>
       <ol class="ciclo-lista" data-lista="cfin"></ol>
@@ -1323,8 +1304,9 @@
     function resumo() {
       const r = box.querySelector('[data-ciclo-resumo]'); const n = diasDoCiclo(ci); const pr = ci.procedimento || {};
       const np = rel ? parseInt(pr.dia, 10) : numDia(ci, pr.data);
-      r.textContent = rel ? `Tudo contado a partir do Dia 01 · calendário de ${n} dias${np ? ` · ${rotuloProc(ci.protocolo).toLowerCase()} no dia ${pad(np)}` : ''}. Na paciente, basta informar a data do Dia 01.`
-        : ci.inicio ? `Dia 01 = ${diaCurtoUI(dLocal(ci.inicio))} · calendário de ${n} dias, até ${diaCurtoUI(diaDoCiclo(ci, n))}${np ? ` · ${rotuloProc(ci.protocolo).toLowerCase()} no dia ${pad(np)}` : ''}.`
+      const proc = np ? ` · ${rotuloProc(ci.protocolo).toLowerCase()} no dia ${pad(np)}` : pr.a_definir ? ` · ${rotuloProc(ci.protocolo).toLowerCase()} a definir` : '';
+      r.textContent = rel ? `Tudo contado a partir do Dia 01 · calendário de ${n} dias${proc}. Na paciente, basta informar a data do Dia 01.`
+        : ci.inicio ? `Dia 01 = ${diaCurtoUI(dLocal(ci.inicio))} · calendário de ${n} dias, até ${diaCurtoUI(diaDoCiclo(ci, n))}${proc}.`
         : 'Informe o início (Dia 01) para as datas saírem no calendário. Sem ele, o livreto sai com as datas em branco, para preencher à mão.';
       $$('[data-faixa]', box).forEach(s => { const m = ci.meds[+s.dataset.faixa]; s.textContent = m && (m.nome || '').trim() ? faixaMed(ci, m) : ''; });
       $$('[data-k="ate"]', box).forEach(i => { i.placeholder = String(n); });
@@ -1345,6 +1327,18 @@
       if (ci.procedimento.data) { ci.procedimento.data = mov(ci.procedimento.data); algum = true; const pd = box.querySelector(`#${pref}-pd`); if (pd) pd.value = ci.procedimento.data; }
       if (algum) { drawC(); drawF(); toast(`Controles, reta final e ${rotuloProc(ci.protocolo).toLowerCase()} acompanharam o novo Dia 01 (${n > 0 ? '+' : ''}${n} ${Math.abs(n) === 1 ? 'dia' : 'dias'}).`); }
     };
+    // data do procedimento a definir (marcada depois): campos em branco; a reta final, que depende dela, também
+    const aDefinir = sim => {
+      const pr = ci.procedimento; const pd = box.querySelector(`#${pref}-pd`), ph = box.querySelector(`#${pref}-ph`);
+      if (sim) {
+        pr.a_definir = true; pr.hora = ''; if (rel) pr.dia = ''; else pr.data = '';
+        const comData = ci.final.filter(f => f.data || f.dia || f.hora);
+        ci.final.forEach(f => { if (rel) f.dia = ''; else f.data = ''; f.hora = ''; });
+        if (comData.length) { drawF(); toast(`${rotuloProc(ci.protocolo)} a definir: as datas da reta final também ficaram em branco. Quando marcar, desmarque a opção e use “Gatilho 36 h antes”.`); }
+      } else delete pr.a_definir;
+      [pd, ph].forEach(i => { if (!i) return; i.disabled = !!sim; if (sim) i.value = ''; });
+      if (!sim && pd) pd.focus();
+    };
     box.addEventListener('input', e => {
       const el = e.target; const k = el.dataset.k; const val = el.type === 'checkbox' ? el.checked : el.value;
       if (el.dataset.ci) {
@@ -1352,6 +1346,7 @@
         if (el.dataset.ci === 'protocolo' && !ci.final.some(f => f.data || f.dia)) { ci.final = finalPadrao(val).map(f => rel ? { med: f.med, via: f.via, dia: '', hora: '' } : f); drawF(); }
         if (el.dataset.ci === 'inicio') { if (refInicio && val && val !== refInicio) deslocar(refInicio, val); if (val) refInicio = val; }
       }
+      else if (el.dataset.cp === 'a_definir') aDefinir(val);
       else if (el.dataset.cp) ci.procedimento[el.dataset.cp] = num(el.dataset.cp, val);
       else if (el.dataset.cm != null) ci.meds[+el.dataset.cm][k] = num(k, val);
       else if (el.dataset.cc != null) ci.controles[+el.dataset.cc][k] = num(k, val);
@@ -1386,7 +1381,8 @@
       else if (x === 'fin-del') { ci.final.splice(i, 1); drawF(); }
       else if (x === 'gatilho' && rel) {
         // no protocolo padrão: tudo em dias do ciclo (o Dia 01 começa à 0h)
-        const pr = ci.procedimento; if (!pr.dia || !pr.hora) { toast(`Informe primeiro o dia e o horário do procedimento (${rotuloProc(ci.protocolo).toLowerCase()}).`, true); box.querySelector(`#${pref}-pd`).focus(); return; }
+        const pr = ci.procedimento; if (pr.a_definir) { toast(`A data do procedimento está “a definir”. Quando souber, desmarque a opção e informe o dia e o horário.`, true); return; }
+        if (!pr.dia || !pr.hora) { toast(`Informe primeiro o dia e o horário do procedimento (${rotuloProc(ci.protocolo).toLowerCase()}).`, true); box.querySelector(`#${pref}-pd`).focus(); return; }
         const [hh, mi] = pr.hora.split(':').map(Number); const min = ((+pr.dia - 1) * 24 + hh) * 60 + mi - 36 * 60;
         let g = ci.final.find(f => RE_GATILHO.test(f.med || '')); if (!g) { g = { med: 'Ovidrel 250 mcg', via: 'Subcutânea' }; ci.final.push(g); }
         g.dia = Math.floor(min / 1440) + 1; g.hora = `${pad(Math.floor((min % 1440) / 60))}:${pad(min % 60)}`;
@@ -1395,7 +1391,8 @@
         drawF(); toast(`Gatilho no dia ${pad(g.dia)} às ${horaUI(g.hora)} (36 h antes). Confira os horários.`);
       }
       else if (x === 'gatilho') {
-        const pr = ci.procedimento; if (!pr.data || !pr.hora) { toast(`Informe primeiro a data e o horário do procedimento (${rotuloProc(ci.protocolo).toLowerCase()}).`, true); box.querySelector(`#${pref}-pd`).focus(); return; }
+        const pr = ci.procedimento; if (pr.a_definir) { toast(`A data do procedimento está “a definir”. Quando marcar, desmarque a opção e informe a data e o horário.`, true); return; }
+        if (!pr.data || !pr.hora) { toast(`Informe primeiro a data e o horário do procedimento (${rotuloProc(ci.protocolo).toLowerCase()}).`, true); box.querySelector(`#${pref}-pd`).focus(); return; }
         const [hh, mi] = pr.hora.split(':').map(Number); const t = dLocal(pr.data); t.setHours(hh, mi, 0, 0); t.setTime(t.getTime() - 36 * 3600e3);
         let g = ci.final.find(f => RE_GATILHO.test(f.med || '')); if (!g) { g = { med: 'Ovidrel 250 mcg', via: 'Subcutânea' }; ci.final.push(g); }
         g.data = isoDe(t); g.hora = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
@@ -1422,7 +1419,7 @@
       meds: (ci.meds || []).filter(m => (m.nome || '').trim()).map(m => ({ nome: m.nome.trim(), dose: m.dose || '', via: m.via || '', horario: m.horario || '', de: m.de || 1, ate: m.ate || '' })),
       controles: (ci.controles || []).filter(c => c.data).map(c => ({ dia: dia(c.data), hora: c.hora || '', us: c.us !== false, sangue: !!c.sangue })),
       final: (ci.final || []).filter(f => (f.med || '').trim()).map(f => ({ med: f.med.trim(), via: f.via || '', dia: dia(f.data), hora: f.hora || '' })),
-      procedimento: { dia: dia((ci.procedimento || {}).data), hora: (ci.procedimento || {}).hora || '' }
+      procedimento: (ci.procedimento || {}).a_definir ? { dia: '', hora: '', a_definir: true } : { dia: dia((ci.procedimento || {}).data), hora: (ci.procedimento || {}).hora || '' }
     };
   }
   function padraoParaCiclo(p, inicio) {
@@ -1432,7 +1429,7 @@
       meds: (p.meds || []).map(m => ({ nome: m.nome || '', dose: m.dose || '', via: m.via || '', horario: m.horario || '', de: m.de || 1, ate: m.ate || '' })),
       controles: (p.controles || []).map(c => ({ data: data(c.dia), hora: c.hora || '', us: c.us !== false, sangue: !!c.sangue })),
       final: (p.final || []).map(f => ({ med: f.med || '', via: f.via || '', data: data(f.dia), hora: f.hora || '' })),
-      procedimento: { data: data(pr.dia), hora: pr.hora || '' } };
+      procedimento: pr.a_definir ? { data: '', hora: '', a_definir: true } : { data: data(pr.dia), hora: pr.hora || '' } };
   }
   function perguntarDia01(valor) {
     return new Promise(res => {
@@ -1500,14 +1497,14 @@
       { rotulo: 'Início (Dia 01)', valor: ci.inicio ? `${fmtData(ci.inicio)} · calendário de ${diasDoCiclo(ci)} dias` : '' },
       { rotulo: 'Medicações', valor: (ci.meds || []).filter(m => (m.nome || '').trim()).map(m => `${[m.nome, m.dose].filter(Boolean).join(' ')}${m.via ? ` · ${m.via.toLowerCase()}` : ''}${m.horario ? ` · ${horaUI(m.horario)}` : ''} · ${faixaMed(ci, m)}`).join('\n') },
       { rotulo: 'Controles', valor: (ci.controles || []).filter(c => c.data).map(c => `${fmtData(c.data)}${c.hora ? ` ${horaUI(c.hora)}` : ''} · ${[c.us !== false ? 'ultrassom' : '', c.sangue ? 'exame de sangue' : ''].filter(Boolean).join(' e ') || 'controle'}`).join('\n') },
-      { rotulo: rotuloProc(ci.protocolo), valor: pr.data ? `${fmtData(pr.data)}${pr.hora ? ` às ${horaUI(pr.hora)}` : ''}` : '' },
+      { rotulo: rotuloProc(ci.protocolo), valor: pr.data ? `${fmtData(pr.data)}${pr.hora ? ` às ${horaUI(pr.hora)}` : ''}` : pr.a_definir ? 'A definir' : '' },
       { rotulo: 'Reta final', valor: (ci.final || []).filter(f => (f.med || '').trim() && f.data).map(f => `${fmtData(f.data)}${f.hora ? ` ${horaUI(f.hora)}` : ''} · ${f.med}`).join('\n') },
       { rotulo: 'Recado', valor: ci.obs }
     ] };
   }
 
   /* ---------- modelo do livreto (textos fixos, contatos, procedimento) ---------- */
-  const livretoVazio = () => ({ protocolos: [], titulo: 'Jornada do tratamento', subtitulo: '', boas_vindas_titulo: '', boas_vindas: '', etapas: '', cuidados: [], suspensao: '', lembretes: '', contatos: {}, procedimento: {}, encerramento: '' });
+  const livretoVazio = () => ({ protocolos: [], titulo: 'Meu ciclo', subtitulo: '', boas_vindas_titulo: '', boas_vindas: '', etapas: '', cuidados: [], suspensao: '', lembretes: '', contatos: {}, procedimento: {}, encerramento: '' });
   function livretoCamposHTML(pref, c) {
     const v = path => esc(path.split('.').reduce((o, k) => (o || {})[k], c) ?? '');
     const id = path => `${pref}-${path.replace(/[._]/g, '-')}`;
@@ -1688,7 +1685,7 @@
     if (dados.tipo === 'receita') { const n = (dados.itens || []).filter(i => !i.controlado).map(i => [i.nome, i.apresentacao].filter(Boolean).join(' ')); return n.length ? n.join(' · ') : 'Orientações'; }
     if (dados.tipo === 'exames') return (dados.exames || []).map(x => x.nome).join(' · ');
     if (dados.tipo === 'registro') return dados.subtitulo || '';
-    if (dados.tipo === 'livreto') { const ci = dados.ciclo || {}; const pr = ci.procedimento || {}; const n = (ci.meds || []).filter(m => (m.nome || '').trim()).length; return [ci.protocolo, ci.inicio ? `início ${fmtData(ci.inicio)}` : 'datas em branco', pr.data ? `${rotuloProc(ci.protocolo).toLowerCase()} ${fmtData(pr.data)}` : '', n ? `${n} ${n === 1 ? 'medicação' : 'medicações'}` : ''].filter(Boolean).join(' · '); }
+    if (dados.tipo === 'livreto') { const ci = dados.ciclo || {}; const pr = ci.procedimento || {}; const n = (ci.meds || []).filter(m => (m.nome || '').trim()).length; return [ci.protocolo, ci.inicio ? `início ${fmtData(ci.inicio)}` : 'datas em branco', pr.data ? `${rotuloProc(ci.protocolo).toLowerCase()} ${fmtData(pr.data)}` : pr.a_definir ? `${rotuloProc(ci.protocolo).toLowerCase()} a definir` : '', n ? `${n} ${n === 1 ? 'medicação' : 'medicações'}` : ''].filter(Boolean).join(' · '); }
     if (dados.tipo === 'orcamento') { const tot = (dados.itens || []).reduce((a, i) => a + (i.incluso ? 0 : Number(i.valor) || 0), 0) - (Number(dados.desconto) || 0); return `${dados.titulo ? dados.titulo + ' · ' : ''}Total ${PDF.brl(Math.max(0, tot))} · ${(dados.itens || []).length} itens`; }
     let t = String(dados.texto || dados.orientacoes || '');
     if (dados.tipo === 'orientacoes') t = t.split('\n').map(l => l.trim().replace(/^(#|\+|[xX×]\s|>|-|•|\d+[.)])\s*/, '').replace(/^@\s*([^|]+)\|\s*/, '$1: ')).filter(Boolean).join(' · ');
@@ -1937,6 +1934,7 @@
     const legado = (C.prescricao || []).filter(i => i.nome);
     return [
       { titulo: 'Atendimento', campos: [{ rotulo: 'Área', valor: rotuloDaConsulta().area }, { rotulo: 'Atendimento', valor: rotuloDaConsulta().rotulo }, { rotulo: 'Clínica', valor: (clinicaPorId(C.clinica_id) || {}).nome }, { rotulo: 'Data', valor: `${fmtData(C.data)} às ${fmtHora(C.data)}` }] },
+      { titulo: 'Anotações da consulta', texto: r.anotacoes || '' },
       { titulo: 'Queixa e história', campos: [{ rotulo: 'Queixa principal', valor: r.motivo }, { rotulo: 'História atual', valor: r.hda }] },
       { titulo: 'Ginecológico e obstétrico', campos: [{ rotulo: 'DUM', valor: r.dum ? fmtData(r.dum) : '' }, { rotulo: 'Ciclo', valor: r.ciclo }, { rotulo: 'Menarca', valor: r.menarca }, { rotulo: 'Paridade', valor: gpa }, { rotulo: 'Contracepção', valor: r.contracepcao }, { rotulo: 'Tentando engravidar', valor: r.tentante }, { rotulo: 'Último preventivo', valor: r.preventivo }, { rotulo: 'Mamografia/USG', valor: r.mamografia }, { rotulo: 'Outras', valor: r.gineco_obs }] },
       { titulo: 'Exame físico', campos: [{ rotulo: 'Sinais vitais', valor: [r.pa && `PA ${r.pa} mmHg`, r.fc && `FC ${r.fc} bpm`, r.peso && `Peso ${r.peso} kg`, r.altura && `Altura ${r.altura} m`].filter(Boolean).join(' · ') }, { rotulo: 'Geral e mamas', valor: r.exame_fisico }, { rotulo: 'Ginecológico', valor: r.exame_gineco }] },
@@ -1952,8 +1950,7 @@
   async function finalizar(btn) {
     const r = C.registro;
     const faltas = [];
-    if (!r.motivo && !r.hda) faltas.push('queixa/história');
-    if (!r.hipotese && !r.conduta) faltas.push('avaliação/conduta');
+    if (!String(r.anotacoes || '').trim() && !textoDosCamposAntigos(r)) faltas.push('anotações');
     const pend = docTemConteudo(r.doc_rascunho) ? ` Há ${NOME_DOC[r.doc_rascunho.tipo].toLowerCase()} em edição que ainda não foi emitida — ela será descartada.` : '';
     const msg = `Depois de finalizada, a consulta fica guardada no prontuário e não pode mais ser editada — só complementada com adendos datados. Você ainda poderá emitir documentos pela ficha da paciente.${faltas.length ? ` Atenção: ainda sem ${faltas.join(' e ')}.` : ''}${pend}`;
     if (!(await confirmar(msg, { ok: 'Finalizar consulta', titulo: 'Finalizar consulta' }))) return;
@@ -2013,18 +2010,25 @@
   const contaTipo = k => k === 'medicamentos' ? S.favoritos.length : modelosDo(k).length;
   // Campos de texto livre que aceitam "textos padrão"
   const CAMPOS = [
-    ['motivo', 'Queixa principal'], ['hda', 'História da doença atual'], ['gineco_obs', 'Outras informações gineco-obstétricas'],
-    ['exame_fisico', 'Exame físico geral e mamas'], ['exame_gineco', 'Exame ginecológico'], ['resultados', 'Resultados de exames'],
-    ['conduta', 'Conduta e plano'], ['orientacoes', 'Orientações à paciente'], ['indicacao_exames', 'Indicação clínica dos exames'],
+    ['anotacoes', 'Anotações da consulta'], ['orientacoes', 'Orientações à paciente'], ['indicacao_exames', 'Indicação clínica dos exames'],
     ['adendo', 'Adendo'], ['antecedentes', 'Antecedentes (ficha)'], ['medicacoes_uso', 'Medicações em uso (ficha)'], ['alergias', 'Alergias (ficha)'], ['observacoes', 'Observações (ficha)']
   ];
-  const nomeCampo = k => (CAMPOS.find(c => c[0] === k) || [k, k])[1];
-  const CAMPOS_CONSULTA = ['motivo', 'hda', 'gineco_obs', 'exame_fisico', 'exame_gineco', 'resultados', 'conduta', 'orientacoes', 'indicacao_exames'];
+  const nomeCampo = k => (CAMPOS.find(c => c[0] === k) || CAMPOS_ANTIGOS.find(c => c[0] === k) || [k, k])[1];
+  // textos padrão antigos (de cada parte da consulta) continuam valendo no campo único de anotações
+  const campoDoPadrao = k => CAMPOS_ANTIGOS.some(c => c[0] === k) ? 'anotacoes' : k;
+  const textoDoPadrao = (m, campoK) => { const c = m.conteudo || {}; const t = c.texto || ''; return campoK === 'anotacoes' && c.campo !== 'anotacoes' && campoDoPadrao(c.campo) === 'anotacoes' && !t.startsWith(nomeCampo(c.campo)) ? `${nomeCampo(c.campo)}: ${t}` : t; };
+  const CAMPOS_CONSULTA = ['anotacoes', 'orientacoes', 'indicacao_exames'];
   const modelosDo = tipo => S.modelos.filter(m => m.tipo === tipo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  const padroesDo = campo => modelosDo('texto').filter(m => (m.conteudo || {}).campo === campo);
+  const padroesDo = campo => modelosDo('texto').filter(m => campoDoPadrao((m.conteudo || {}).campo) === campo);
   function textosAutomaticos() {
-    const out = {};
-    modelosDo('texto').forEach(m => { const c = m.conteudo || {}; if (c.auto && CAMPOS_CONSULTA.includes(c.campo) && !out[c.campo]) out[c.campo] = c.texto || ''; });
+    const out = {}; const anot = [];
+    const ordem = k => k === 'anotacoes' ? -1 : CAMPOS_ANTIGOS.findIndex(c => c[0] === k);
+    modelosDo('texto').forEach(m => {
+      const c = m.conteudo || {}; if (!c.auto || !c.texto) return; const k = campoDoPadrao(c.campo);
+      if (k === 'anotacoes') anot.push([ordem(c.campo), textoDoPadrao(m, 'anotacoes')]);
+      else if (CAMPOS_CONSULTA.includes(k) && !out[k]) out[k] = c.texto;
+    });
+    if (anot.length) out.anotacoes = anot.sort((x, y) => x[0] - y[0]).map(x => x[1]).join('\n');
     return out;
   }
   function resumoModelo(m) {
@@ -2034,7 +2038,7 @@
     if (m.tipo === 'atestado') return c.titulo || 'Atestado médico';
     if (m.tipo === 'orientacao') return [c.titulo, c.referencia ? `datas a partir de: ${c.referencia.toLowerCase()}` : ''].filter(Boolean).join(' · ');
     if (m.tipo === 'orcamento') { const n = (c.itens || []).length; const t = orcTotal(c); return `${n} ${n === 1 ? 'item' : 'itens'}${t ? ' · total ' + PDF.brl(t) : ' · valores a preencher'}`; }
-    if (m.tipo === 'ciclo') { const nm = (c.meds || []).length, nc = (c.controles || []).length, pd = (c.procedimento || {}).dia; return [c.protocolo, `${nm} ${nm === 1 ? 'medicação' : 'medicações'}`, `${nc} ${nc === 1 ? 'controle' : 'controles'}`, pd ? `${rotuloProc(c.protocolo).toLowerCase()} no dia ${pd}` : ''].filter(Boolean).join(' · '); }
+    if (m.tipo === 'ciclo') { const nm = (c.meds || []).length, nc = (c.controles || []).length, pd = (c.procedimento || {}).dia; return [c.protocolo, `${nm} ${nm === 1 ? 'medicação' : 'medicações'}`, `${nc} ${nc === 1 ? 'controle' : 'controles'}`, pd ? `${rotuloProc(c.protocolo).toLowerCase()} no dia ${pd}` : (c.procedimento || {}).a_definir ? `${rotuloProc(c.protocolo).toLowerCase()} a definir` : ''].filter(Boolean).join(' · '); }
     if (m.tipo === 'livreto') { const ne = String(c.etapas || '').split('\n').filter(x => x.trim()).length; const nc = (c.cuidados || []).length; const k = c.contatos || {}; return [(c.protocolos || []).join(', ') || 'Todos os tratamentos', `${ne} etapas · ${nc} cuidados`, (c.procedimento || {}).titulo || '', k.whatsapp || k.clinica_tel ? '' : 'contatos a preencher'].filter(Boolean).join(' · '); }
     return (c.texto || '').slice(0, 110) + ((c.texto || '').length > 110 ? '…' : '');
   }
@@ -2123,14 +2127,14 @@
         const l = d.querySelector('#pd-l');
         const draw = () => {
           const lst = padroesDo(campoK); const cheio = !!ta.value.trim();
-          l.innerHTML = lst.length ? lst.map(m => `<li class="pad-item"><div><b>${esc(m.nome)}</b> ${(m.conteudo || {}).sugerido ? '<span class="chip">Sugerido</span>' : ''} ${(m.conteudo || {}).auto ? '<span class="chip copper">Automático</span>' : ''}<p class="small muted wrap-any" style="white-space:pre-wrap">${esc((m.conteudo || {}).texto || '')}</p></div>
+          l.innerHTML = lst.length ? lst.map(m => `<li class="pad-item"><div><b>${esc(m.nome)}</b> ${(m.conteudo || {}).campo !== campoK ? `<span class="chip">${esc(nomeCampo((m.conteudo || {}).campo))}</span>` : ''} ${(m.conteudo || {}).sugerido ? '<span class="chip">Sugerido</span>' : ''} ${(m.conteudo || {}).auto ? '<span class="chip copper">Automático</span>' : ''}<p class="small muted wrap-any" style="white-space:pre-wrap">${esc((m.conteudo || {}).texto || '')}</p></div>
               <div class="actions">${cheio ? `<button type="button" class="btn btn-ghost" data-usar="${esc(m.id)}" data-modo="add">Adicionar ao texto</button><button type="button" class="btn btn-primary" data-usar="${esc(m.id)}" data-modo="sub">Substituir</button>` : `<button type="button" class="btn btn-primary" data-usar="${esc(m.id)}" data-modo="sub">Usar este texto</button>`}</div>
               <div class="actions">${cheio && ta.value.trim() !== ((m.conteudo || {}).texto || '').trim() ? `<button type="button" class="btn btn-quiet" data-atualizar="${esc(m.id)}">Salvar o texto do campo neste padrão</button>` : ''}<button type="button" class="btn btn-quiet" data-editar="${esc(m.id)}">Editar padrão</button></div></li>`).join('')
             : `<li class="muted small">Nenhum texto padrão para este campo ainda. Escreva abaixo (ou aproveite o que já está no campo) e salve.</li>`;
-          $$('[data-usar]', l).forEach(btn => btn.addEventListener('click', () => { const m = S.modelos.find(x => x.id === btn.dataset.usar); inserirNoCampo(ta, (m.conteudo || {}).texto || '', btn.dataset.modo); fechar(); toast('Texto padrão inserido — edite à vontade.'); }));
+          $$('[data-usar]', l).forEach(btn => btn.addEventListener('click', () => { const m = S.modelos.find(x => x.id === btn.dataset.usar); inserirNoCampo(ta, textoDoPadrao(m, campoK), btn.dataset.modo); fechar(); toast('Texto padrão inserido — edite à vontade.'); }));
           $$('[data-atualizar]', l).forEach(btn => btn.addEventListener('click', () => ocupado(btn, async () => {
             const m = S.modelos.find(x => x.id === btn.dataset.atualizar);
-            try { await salvarModelo({ ...m, conteudo: { ...m.conteudo, texto: ta.value.trim(), sugerido: false } }); toast(`Padrão “${m.nome}” atualizado com o texto do campo.`); draw(); } catch (err) { falha(err); }
+            try { await salvarModelo({ ...m, conteudo: { ...m.conteudo, campo: campoK, texto: ta.value.trim(), sugerido: false } }); toast(`Padrão “${m.nome}” atualizado com o texto do campo.`); draw(); } catch (err) { falha(err); }
           })));
           $$('[data-editar]', l).forEach(btn => btn.addEventListener('click', () => dialogoModelo(S.modelos.find(x => x.id === btn.dataset.editar), draw)));
         };
@@ -2381,7 +2385,7 @@
       corpo = `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nada em “${esc(nomeT)}” ainda</h3><p>${{ prescricao: 'Selecione medicamentos do seu banco, ajuste a posologia e salve com um nome. Depois, na receita de qualquer paciente, é só tocar em “Usar receita padrão”.', exames: 'Monte pacotes de exames (ex.: rotina anual, investigação de infertilidade) com a indicação clínica.', atestado: 'Atestados com campos automáticos: nome, CPF, data e hora entram sozinhos; os dias de afastamento são perguntados.', texto: 'Textos padrão para qualquer campo da consulta — exame físico normal, exame ginecológico, conduta… Marque como automático para já vir preenchido.', orientacao: 'Folhetos de orientação por protocolo (inseminação, punção, transferência…), com datas calculadas sozinhas a partir do dia do procedimento.', orcamento: 'Orçamentos prontos com honorários, procedimentos e medicações: escolha, ajuste os valores e gere o PDF para a paciente.', ciclo: 'Os ciclos que você usa na maioria das pacientes: medicações, doses, ultrassons, exames, reta final e procedimento, tudo contado a partir do Dia 01. Na consulta de fertilidade, toque em “Usar protocolo padrão” e informe só a data do Dia 01.', livreto: 'O livreto do ciclo para a paciente: capa, etapas, cuidados, calendário de medicações com as datas do ciclo, reta final, jejum e orientações para o dia. Os textos ficam aqui; as medicações e datas vêm da consulta de fertilidade.' }[filtroModelo]}</p>
         <div class="actions" style="justify-content:center"><button class="btn btn-primary" data-x="novo">${ICON.plus}Criar modelo</button><button class="btn btn-ghost" data-x="basicos">Restaurar sugestões</button></div></div>`;
     } else if (filtroModelo === 'texto') {
-      const grupos = {}; lst.forEach(m => { const k = (m.conteudo || {}).campo || 'outros'; (grupos[k] = grupos[k] || []).push(m); });
+      const grupos = {}; lst.forEach(m => { const k = campoDoPadrao((m.conteudo || {}).campo) || 'outros'; (grupos[k] = grupos[k] || []).push(m); });
       corpo = CAMPOS.filter(([k]) => grupos[k]).map(([k, t]) => `<h2 class="rule">${esc(t)}</h2><ul class="list">${grupos[k].map(linhaModelo).join('')}</ul>`).join('');
     } else corpo = `<ul class="list">${lst.map(linhaModelo).join('')}</ul>`;
     main.innerHTML = `
@@ -2424,7 +2428,7 @@
     if (M.tipo === 'prescricao') { c.itens = c.itens || []; c.orientacoes = c.orientacoes || ''; }
     if (M.tipo === 'exames') { c.exames = c.exames || []; c.indicacao = c.indicacao || ''; if (!c.exames.length) c.exames.push({ nome: '' }); }
     if (M.tipo === 'atestado') { c.titulo = c.titulo || 'Atestado médico'; c.texto = c.texto || ''; }
-    if (M.tipo === 'texto') { c.campo = c.campo || 'exame_fisico'; c.texto = c.texto || ''; }
+    if (M.tipo === 'texto') { c.campo = c.campo || 'anotacoes'; c.texto = c.texto || ''; }
     if (M.tipo === 'orientacao') { c.titulo = c.titulo ?? ''; c.referencia = c.referencia || ''; c.texto = c.texto || ''; }
     if (M.tipo === 'orcamento') Object.assign(c, { ...orcamentoVazio(), ...pickOrc(c) });
     if (M.tipo === 'ciclo') { const k = { ...padraoVazio(), ...c }; k.procedimento = { dia: '', hora: '', ...(c.procedimento || {}) }; Object.assign(c, k); }
@@ -2435,7 +2439,7 @@
     if (M.tipo === 'prescricao') corpo += `${medsPainelHTML('mdp')}<p class="label">Medicamentos desta receita padrão</p><ol class="rx-list" id="md-rx"></ol><div class="actions"><button type="button" class="btn btn-ghost" data-m="rx-add">${ICON.plus}Adicionar medicamento</button></div>${campo('Orientações', `<textarea id="md-or" rows="4">${esc(c.orientacoes)}</textarea>`)}`;
     if (M.tipo === 'exames') corpo += `<p class="label">Exames</p><ul class="ex-list" id="md-ex"></ul><div class="actions"><button type="button" class="btn btn-ghost" data-m="ex-add">${ICON.plus}Adicionar exame</button></div>${campo('Indicação clínica', `<textarea id="md-ind" rows="2">${esc(c.indicacao)}</textarea>`)}`;
     if (M.tipo === 'atestado') corpo += `${campo('Título do documento', `<input id="md-tit" value="${esc(c.titulo)}">`)}${campo('Texto', `<textarea id="md-tx" rows="7">${esc(c.texto)}</textarea>`)}<div><p class="label" style="margin-bottom:6px">Inserir campo automático</p><div class="chips">${VARS.map(v => `<button type="button" class="chip var-chip" data-var-ins="{${v}}">{${v}}</button>`).join('')}</div><p class="small muted" style="margin-top:8px">Nome, CPF, data, hora, idade e clínica entram sozinhos. {dias} e qualquer outro campo entre chaves (ex.: {acompanhante}) são perguntados na hora de usar.</p></div>`;
-    if (M.tipo === 'texto') corpo += `${campo('Campo da consulta', `<select id="md-campo">${CAMPOS.map(([k, t]) => `<option value="${k}" ${k === c.campo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`)}${campo('Texto padrão', `<textarea id="md-tx" rows="7">${esc(c.texto)}</textarea>`)}<label class="check"><input type="checkbox" id="md-auto" ${c.auto ? 'checked' : ''}> Já preencher este campo em toda nova consulta</label>`;
+    if (M.tipo === 'texto') corpo += `${campo('Campo da consulta', `<select id="md-campo">${CAMPOS.map(([k, t]) => `<option value="${k}" ${k === campoDoPadrao(c.campo) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`)}${campo('Texto padrão', `<textarea id="md-tx" rows="7">${esc(c.texto)}</textarea>`)}<label class="check"><input type="checkbox" id="md-auto" ${c.auto ? 'checked' : ''}> Já preencher este campo em toda nova consulta</label>`;
     if (M.tipo === 'orientacao') corpo += folhetoCamposHTML('mdf', c, { modelo: true });
     if (M.tipo === 'orcamento') corpo += orcamentoCamposHTML('mdo', c);
     if (M.tipo === 'ciclo') corpo += `<p class="small muted">Tudo é contado em dias a partir do Dia 01 (o primeiro dia da estimulação). Na paciente, você escolhe este protocolo e informa só a data do Dia 01: as datas dos ultrassons, dos exames, da reta final e do procedimento saem calculadas.</p>${cicloCamposHTML('mdc', c, { relativo: true })}`;
@@ -2878,15 +2882,15 @@
     S.favoritos = await DB.favoritos.list(); atualizarListaMedicamentos();
     return faltam.length;
   }
-  const SUGESTOES_VERSAO = 4; // 2 = folhetos e orçamentos; 3 = livretos do ciclo; 4 = protocolos do ciclo
-  const NOVOS_POR_VERSAO = { 2: ['orientacao', 'orcamento'], 3: ['livreto'], 4: ['ciclo'] };
+  const SUGESTOES_VERSAO = 5; // 2 = folhetos e orçamentos; 3 = livretos do ciclo; 4 = protocolos do ciclo; 5 = roteiro do campo único da consulta
+  const NOVOS_POR_VERSAO = { 2: ['orientacao', 'orcamento'], 3: ['livreto'], 4: ['ciclo'], 5: ['texto|Roteiro da consulta'] };
   async function iniciarModelos() {
     if (S.perfil.modelos_iniciados && (S.perfil.sugestoes_versao || 1) < SUGESTOES_VERSAO) {
       try {
         const v0 = S.perfil.sugestoes_versao || 1;
         const tipos = Object.entries(NOVOS_POR_VERSAO).filter(([v]) => +v > v0).flatMap(([, t]) => t);
         const tem = new Set(S.modelos.map(m => m.tipo + '|' + norm(m.nome)));
-        const novos = window.MODELOS_BASE.filter(m => tipos.includes(m.tipo) && !tem.has(m.tipo + '|' + norm(m.nome))).map(m => JSON.parse(JSON.stringify(m)));
+        const novos = window.MODELOS_BASE.filter(m => (tipos.includes(m.tipo) || tipos.includes(m.tipo + '|' + m.nome)) && !tem.has(m.tipo + '|' + norm(m.nome))).map(m => JSON.parse(JSON.stringify(m)));
         if (novos.length) { await DB.modelos.saveMany(novos); S.modelos = await DB.modelos.list(); }
         S.perfil = await DB.perfil.save({ ...S.perfil, sugestoes_versao: SUGESTOES_VERSAO });
       } catch (e) { console.warn(e); }

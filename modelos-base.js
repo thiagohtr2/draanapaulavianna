@@ -39,7 +39,7 @@
     '* Se você tem diabetes, converse com o seu endocrinologista sobre como substituir a medicação nesse período.'
   ].join('\n');
   const liv = (nome, protocolos, c) => ({ tipo: 'livreto', nome, conteudo: {
-    sugerido: S, protocolos, titulo: 'Jornada do tratamento', subtitulo: 'Seu guia do ciclo, passo a passo',
+    sugerido: S, protocolos, titulo: 'Meu ciclo', subtitulo: 'Seu guia do ciclo, passo a passo',
     boas_vindas_titulo: c.boas_vindas_titulo, boas_vindas: c.boas_vindas, etapas: c.etapas.join('\n'),
     cuidados: c.cuidados.map(x => ({ ...x })), suspensao: c.suspensao || '',
     lembretes: 'Aplique as medicações sempre no mesmo horário, de preferência à noite. Em caso de dúvida sobre a aplicação, dor ou sangramento, fale com a equipe.',
@@ -50,6 +50,7 @@
 
   window.MODELOS_BASE = [
     /* ---------- Textos padrão de cada campo ---------- */
+    t('anotacoes', 'Roteiro da consulta', 'Queixa: \nHistória: \nGineco-obstétrico: DUM __/__/____; ciclos ________; G_ PN_ C_ A_; contracepção: ________.\nExame físico: PA ___x___ mmHg; peso ___ kg; altura ____ m. \nExame ginecológico: \nExames trazidos: \nHipótese: \nConduta: \nRetorno: '),
     t('motivo', 'Rotina ginecológica', 'Consulta de rotina ginecológica, sem queixas no momento.'),
     t('motivo', 'Desejo de engravidar', 'Deseja engravidar. Tentando há __ meses.'),
     t('hda', 'Roteiro da história', 'Paciente de __ anos, G_ P_ A_, refere ________ há ________. Associado a ________. Nega ________. Já fez uso de ________.'),
