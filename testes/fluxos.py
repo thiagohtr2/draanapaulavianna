@@ -155,6 +155,17 @@ async def rodar(b, BASE, W):
     T.check(await pg.is_disabled('#cic-pd') and st == [True, '', True], 'punção “a definir”: data em branco, reta final também', str(st))
     await pg.click('[data-x="livreto-previa"]')
     T.check((await dlg_titulo(pg) or '').startswith('Pré-visualização do livreto'), 'livreto com a punção a definir'); await fechar(pg)
+    # etapas da paciente: desmarcar uma, acrescentar outra; a prévia acompanha e o prontuário guarda
+    await pg.locator('#ciclo-corpo .etapa-item:has-text("Transferência") input').uncheck()
+    await pg.click('#ciclo-corpo [data-eadd="Congelamento dos embriões"]'); await pg.wait_for_timeout(1600)
+    et = await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>(c.registro.ciclo_tratamento.etapas||[]).filter(e=>e.ativa!==false).map(e=>e.texto))")
+    nprev = await pg.locator('#ciclo-corpo .etapa-p').count()
+    T.check(len(et) == 9 and 'Transferência embrionária' not in et and et[-2:] == ['Congelamento dos embriões', 'Teste de gravidez (beta-hCG)'] and nprev == 9, 'etapas escolhidas para a paciente (prévia e prontuário)', str(et))
+    await pg.click('[data-x="livreto-previa"]')
+    T.check((await dlg_titulo(pg) or '').startswith('Pré-visualização do livreto'), 'livreto com as etapas da paciente'); await fechar(pg)
+    await pg.click('#ciclo-corpo [data-cx="etapas-modelo"]'); await pg.wait_for_timeout(1500)
+    volta = await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>c.registro.ciclo_tratamento.etapas == null)")
+    T.check(volta and await pg.locator('#ciclo-corpo .etapa-p').count() == 9 and await pg.locator('#ciclo-corpo .etapa-item.off').count() == 0, 'voltar às etapas do modelo')
     await pg.wait_for_timeout(1500)
     # nova consulta de fertilidade traz o ciclo em andamento
     pac = await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>c.paciente_id)")

@@ -121,6 +121,11 @@ e horário), data e horário do procedimento, jejum calculado e orientações pa
   medicações com dose, via, horário e dias (atalhos para Gonal-f, Menopur, Cetrotide…), controles,
   data do procedimento e medicações da reta final. **Gatilho 36 h antes** calcula o gatilho a partir da
   punção (e, se estiverem sem data, o bloqueio no mesmo dia e o antibiótico na véspera).
+- **Etapas de cada paciente**: em “Etapas no livreto”, marque só as etapas que a paciente vai fazer,
+  mude a ordem pelas setas e acrescente outras (sugestões como “Congelamento dos embriões” e
+  “Biópsia embrionária (PGT-A)”, ou qualquer texto). A prévia mostra o desenho como sai no livreto —
+  numeração, ícones e linhas (até 5 por linha, equilibradas). Sem mexer, valem as etapas do modelo;
+  “Voltar às etapas do modelo” desfaz a escolha. Protocolos padrão guardam as etapas escolhidas.
 - **Data da punção a definir**: marque “Data ainda a definir” e o livreto sai com “Punção: a definir” na
   capa e um espaço para a paciente anotar o dia e o horário; as datas da reta final (que dependem da
   punção) ficam em branco. Quando marcar, desmarque a opção, informe a data e use “Gatilho 36 h antes”.

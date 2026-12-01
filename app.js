@@ -1208,6 +1208,12 @@
     const casa = l => l.find(m => ((m.conteudo || {}).protocolos || []).includes(ci.protocolo));
     return casa(lst) || lst.find(m => !((m.conteudo || {}).protocolos || []).length) || casa(baseLivretos()) || lst[0] || baseLivretos()[0];
   }
+  // etapas do livreto: as do modelo ou, se a médica escolheu, as desta paciente (ci.etapas = [{ texto, ativa, extra }])
+  const ETAPAS_EXTRAS = ['Biópsia embrionária (PGT-A)', 'Congelamento dos embriões', 'Congelamento dos óvulos', 'Preparo do endométrio', 'Suporte da fase lútea', 'Consulta de resultado'];
+  const linhasEtapas = txt => String(txt || '').split('\n').map(x => x.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
+  const etapasDoModelo = ci => linhasEtapas(((modeloLivretoPara(ci) || {}).conteudo || {}).etapas).map(texto => ({ texto, ativa: true }));
+  const etapasDoCiclo = ci => Array.isArray(ci.etapas) ? ci.etapas : etapasDoModelo(ci);
+  const todasEtapas = () => unicos([...[...modelosDo('livreto'), ...baseLivretos()].flatMap(m => linhasEtapas((m.conteudo || {}).etapas)), ...ETAPAS_EXTRAS]);
   function dadosLivreto(ci, paciente, clinicaId) {
     const cl = clinicaPorId(clinicaId) || {};
     const mod = modeloLivretoPara(ci) || { nome: 'Livreto', conteudo: {} };
@@ -1256,6 +1262,15 @@
       ${campo('Recado para a paciente (sai no livreto)', `<textarea id="${pref}-ob" data-ci="obs" rows="2" placeholder="Ex.: traga os exames de sangue no primeiro controle.">${esc(ci.obs || '')}</textarea>`)}
       ${campo('Modelo do livreto', `<select id="${pref}-ml" data-ci="modelo_id"><option value="">Automático — conforme o tratamento</option>${lst.map(m => `<option value="${esc(m.id)}" ${m.id === ci.modelo_id ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select>`)}
       <p class="small muted" data-ciclo-modelo></p>
+      <h3 class="ciclo-tit">Etapas no livreto</h3>
+      <p class="small muted">Marque só as etapas que ${relativo ? 'este protocolo tem' : 'esta paciente vai fazer'}: o livreto numera e desenha apenas essas, nesta ordem. As setas mudam a ordem.</p>
+      <p class="label">Como fica no livreto</p>
+      <div class="etapas-previa" data-etapas-previa aria-hidden="true"></div>
+      <ol class="ciclo-lista etapas-lista" data-lista="cetapas" aria-label="Etapas do ciclo"></ol>
+      <div class="chips ciclo-chips" role="group" aria-label="Acrescentar etapa sugerida" data-etapas-sug></div>
+      <div class="etapa-nova">${campo('Outra etapa', `<input id="${pref}-en" list="${pref}-dl-et" placeholder="Ex.: Congelamento dos embriões" enterkeyhint="done">`)}<button type="button" class="btn btn-ghost" data-cx="etapa-add">${ICON.plus}Acrescentar</button></div>
+      <datalist id="${pref}-dl-et">${todasEtapas().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      <div class="actions"><button type="button" class="btn btn-quiet" data-cx="etapas-modelo" hidden>Voltar às etapas do modelo</button></div>
       ${acoes}
     </div>`;
   }
@@ -1313,7 +1328,37 @@
       const t = box.querySelector('[data-proc-tit]'); if (t) t.textContent = rotuloProc(ci.protocolo);
       const mo = box.querySelector('[data-ciclo-modelo]'); const md = modeloLivretoPara(ci); if (mo) mo.textContent = md ? `O livreto vai usar: ${md.nome}${md.id ? '' : ' (sugerido)'}.` : '';
     }
-    drawM(); drawC(); drawF();
+    // etapas: a lista (marcar, ordenar, acrescentar) e a prévia do desenho do livreto
+    const le = box.querySelector('[data-lista="cetapas"]'), prev = box.querySelector('[data-etapas-previa]'), sug = box.querySelector('[data-etapas-sug]');
+    const subir = ICON.down.replace('<svg', '<svg style="transform:rotate(180deg)"');
+    const minhas = () => { if (!Array.isArray(ci.etapas)) ci.etapas = etapasDoModelo(ci); return ci.etapas; };
+    const drawPrev = () => {
+      const lst = etapasDoCiclo(ci); const at = lst.filter(e => e.ativa !== false);
+      prev.style.setProperty('--por', Math.max(1, Math.ceil(at.length / Math.ceil(at.length / 5)))); // as mesmas linhas do PDF
+      prev.innerHTML = at.length ? at.map((e, k) => `<div class="etapa-p"><span class="etapa-bola">${PDF.iconeSVG(PDF.iconeDe(e.texto))}<b>${k + 1}</b></span><span>${esc(e.texto)}</span></div>`).join('')
+        : '<p class="small muted">Nenhuma etapa marcada: o livreto sai sem a seção de etapas.</p>';
+      $$('[data-et]', le).forEach(i => i.closest('li').classList.toggle('off', !i.checked));
+      box.querySelector('[data-cx="etapas-modelo"]').hidden = !Array.isArray(ci.etapas);
+    };
+    const drawE = foco => {
+      const lst = etapasDoCiclo(ci);
+      le.innerHTML = lst.length ? lst.map((e, i) => `<li class="ciclo-item etapa-item">
+          <label class="check"><input type="checkbox" data-et="${i}" ${e.ativa !== false ? 'checked' : ''}><span class="etapa-ic">${PDF.iconeSVG(PDF.iconeDe(e.texto))}</span><span class="etapa-txt">${esc(e.texto)}</span></label>
+          <span class="orc-btns"><button type="button" class="icon-btn" data-cx="etapa-up" data-i="${i}" aria-label="Subir ${esc(e.texto)}" ${i === 0 ? 'disabled' : ''}>${subir}</button>${e.extra ? del('etapa-del', i, `Remover ${e.texto}`) : ''}</span></li>`).join('')
+        : `<li class="muted small">O modelo do livreto não tem etapas. Acrescente abaixo.</li>`;
+      sug.innerHTML = ETAPAS_EXTRAS.filter(t => !lst.some(e => e.ativa !== false && norm(e.texto) === norm(t))).map(t => `<button type="button" class="chip var-chip" data-eadd="${esc(t)}">${ICON.plus.replace('<svg', '<svg width="14" height="14"')}${esc(t)}</button>`).join('');
+      drawPrev(); if (foco != null) le.querySelector(`[data-et="${foco}"]`)?.focus();
+    };
+    const addEtapa = texto => {
+      const t = String(texto || '').trim(); if (!t) return false; const l = minhas();
+      const ja = l.findIndex(e => norm(e.texto) === norm(t));
+      if (ja >= 0) { l[ja].ativa = true; drawE(ja); toast(`“${l[ja].texto}” já estava na lista — ficou marcada.`); return true; }
+      // entra antes do teste de gravidez, que costuma ser a última etapa
+      const fim = l.length && /beta|gravidez/i.test(l[l.length - 1].texto) && !/beta|gravidez/i.test(t) ? l.length - 1 : l.length;
+      l.splice(fim, 0, { texto: t, ativa: true, extra: true }); drawE(fim); return true;
+    };
+    box.querySelector(`#${pref}-en`).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (addEtapa(e.target.value)) { e.target.value = ''; ok(); } } });
+    drawM(); drawC(); drawF(); drawE();
     const ok = () => { resumo(); mudou && mudou(); };
     const num = (k, v) => (k === 'de' || k === 'ate' || k === 'dia') ? (parseInt(v, 10) || '') : v;
     // mudou o Dia 01: controles, reta final e procedimento andam junto (é só trocar a data)
@@ -1345,7 +1390,9 @@
         ci[el.dataset.ci] = el.dataset.ci === 'dias' ? num('dia', val) : val;
         if (el.dataset.ci === 'protocolo' && !ci.final.some(f => f.data || f.dia)) { ci.final = finalPadrao(val).map(f => rel ? { med: f.med, via: f.via, dia: '', hora: '' } : f); drawF(); }
         if (el.dataset.ci === 'inicio') { if (refInicio && val && val !== refInicio) deslocar(refInicio, val); if (val) refInicio = val; }
+        if ((el.dataset.ci === 'protocolo' || el.dataset.ci === 'modelo_id') && !Array.isArray(ci.etapas)) drawE();
       }
+      else if (el.dataset.et != null) { minhas()[+el.dataset.et].ativa = el.checked; drawPrev(); }
       else if (el.dataset.cp === 'a_definir') aDefinir(val);
       else if (el.dataset.cp) ci.procedimento[el.dataset.cp] = num(el.dataset.cp, val);
       else if (el.dataset.cm != null) ci.meds[+el.dataset.cm][k] = num(k, val);
@@ -1363,6 +1410,8 @@
     box.addEventListener('click', async e => {
       const ch = e.target.closest('[data-cadd]');
       if (ch) { const s = MEDS_CICLO.find(x => x[0] === ch.dataset.cadd); const antag = RE_BLOQUEIO.test(s[0]); ci.meds.push({ nome: s[0], dose: s[1], via: s[2], horario: s[3], de: antag ? 6 : 1, ate: '' }); drawM(); ok(); toast(`${s[0]} adicionado${antag ? ' a partir do dia 6 — ajuste se precisar' : ''}.`); return; }
+      const ea = e.target.closest('[data-eadd]');
+      if (ea) { addEtapa(ea.dataset.eadd); ok(); return; }
       const b = e.target.closest('[data-cx]'); if (!b) return; const i = +b.dataset.i;
       const x = b.dataset.cx;
       if (x === 'med-add') { ci.meds.push({ nome: '', dose: '', via: 'Subcutânea', horario: '', de: 1, ate: '' }); drawM(true); }
@@ -1379,6 +1428,10 @@
       else if (x === 'padrao-usar') { await usarPadraoCiclo(ci, root, mudou); return; }
       else if (x === 'padrao-salvar') { salvarPadraoCiclo(ci); return; }
       else if (x === 'fin-del') { ci.final.splice(i, 1); drawF(); }
+      else if (x === 'etapa-up' && i > 0) { const l = minhas(); [l[i - 1], l[i]] = [l[i], l[i - 1]]; drawE(i - 1); }
+      else if (x === 'etapa-del') { const l = minhas(); const t = l[i].texto; l.splice(i, 1); drawE(); toast(`“${t}” removida das etapas.`); }
+      else if (x === 'etapa-add') { const inp = box.querySelector(`#${pref}-en`); if (!inp.value.trim()) { toast('Escreva o nome da etapa.', true); inp.focus(); return; } if (!addEtapa(inp.value)) return; inp.value = ''; }
+      else if (x === 'etapas-modelo') { ci.etapas = undefined; drawE(); toast('Etapas de volta às do modelo do livreto.'); }
       else if (x === 'gatilho' && rel) {
         // no protocolo padrão: tudo em dias do ciclo (o Dia 01 começa à 0h)
         const pr = ci.procedimento; if (pr.a_definir) { toast(`A data do procedimento está “a definir”. Quando souber, desmarque a opção e informe o dia e o horário.`, true); return; }
@@ -1419,7 +1472,8 @@
       meds: (ci.meds || []).filter(m => (m.nome || '').trim()).map(m => ({ nome: m.nome.trim(), dose: m.dose || '', via: m.via || '', horario: m.horario || '', de: m.de || 1, ate: m.ate || '' })),
       controles: (ci.controles || []).filter(c => c.data).map(c => ({ dia: dia(c.data), hora: c.hora || '', us: c.us !== false, sangue: !!c.sangue })),
       final: (ci.final || []).filter(f => (f.med || '').trim()).map(f => ({ med: f.med.trim(), via: f.via || '', dia: dia(f.data), hora: f.hora || '' })),
-      procedimento: (ci.procedimento || {}).a_definir ? { dia: '', hora: '', a_definir: true } : { dia: dia((ci.procedimento || {}).data), hora: (ci.procedimento || {}).hora || '' }
+      procedimento: (ci.procedimento || {}).a_definir ? { dia: '', hora: '', a_definir: true } : { dia: dia((ci.procedimento || {}).data), hora: (ci.procedimento || {}).hora || '' },
+      ...(Array.isArray(ci.etapas) ? { etapas: JSON.parse(JSON.stringify(ci.etapas)) } : {})
     };
   }
   function padraoParaCiclo(p, inicio) {
@@ -1429,7 +1483,8 @@
       meds: (p.meds || []).map(m => ({ nome: m.nome || '', dose: m.dose || '', via: m.via || '', horario: m.horario || '', de: m.de || 1, ate: m.ate || '' })),
       controles: (p.controles || []).map(c => ({ data: data(c.dia), hora: c.hora || '', us: c.us !== false, sangue: !!c.sangue })),
       final: (p.final || []).map(f => ({ med: f.med || '', via: f.via || '', data: data(f.dia), hora: f.hora || '' })),
-      procedimento: pr.a_definir ? { data: '', hora: '', a_definir: true } : { data: data(pr.dia), hora: pr.hora || '' } };
+      procedimento: pr.a_definir ? { data: '', hora: '', a_definir: true } : { data: data(pr.dia), hora: pr.hora || '' },
+      ...(Array.isArray(p.etapas) ? { etapas: JSON.parse(JSON.stringify(p.etapas)) } : {}) };
   }
   function perguntarDia01(valor) {
     return new Promise(res => {
@@ -1499,7 +1554,8 @@
       { rotulo: 'Controles', valor: (ci.controles || []).filter(c => c.data).map(c => `${fmtData(c.data)}${c.hora ? ` ${horaUI(c.hora)}` : ''} · ${[c.us !== false ? 'ultrassom' : '', c.sangue ? 'exame de sangue' : ''].filter(Boolean).join(' e ') || 'controle'}`).join('\n') },
       { rotulo: rotuloProc(ci.protocolo), valor: pr.data ? `${fmtData(pr.data)}${pr.hora ? ` às ${horaUI(pr.hora)}` : ''}` : pr.a_definir ? 'A definir' : '' },
       { rotulo: 'Reta final', valor: (ci.final || []).filter(f => (f.med || '').trim() && f.data).map(f => `${fmtData(f.data)}${f.hora ? ` ${horaUI(f.hora)}` : ''} · ${f.med}`).join('\n') },
-      { rotulo: 'Recado', valor: ci.obs }
+      { rotulo: 'Recado', valor: ci.obs },
+      { rotulo: 'Etapas no livreto', valor: Array.isArray(ci.etapas) ? ci.etapas.filter(e => e.ativa !== false).map(e => e.texto).join(' · ') : '' }
     ] };
   }
 

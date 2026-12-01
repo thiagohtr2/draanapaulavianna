@@ -469,3 +469,23 @@ dialog.wide { width: min(980px, calc(100vw - 24px)); }
 .lv-protocolos { border: 0; padding: 0; margin: 0; min-width: 0; }
 .lv-protocolos .checks { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
 [data-ciclo-resumo] { overflow-wrap: anywhere; }
+/* etapas do livreto: prévia do desenho e lista para marcar/ordenar */
+.etapas-previa { --cols: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s4) var(--s2); padding: var(--s4) var(--s3); border: 1px dashed var(--line-2); border-radius: var(--r-md); background: #FFFDFD; }
+.etapas-previa > p { flex: 1 1 100%; }
+@media (min-width: 640px) { .etapas-previa { --cols: var(--por, 5); } }
+.etapa-p { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--s2)) / var(--cols)); display: flex; flex-direction: column; align-items: center; gap: var(--s2); min-width: 0; text-align: center; font-size: .82rem; font-weight: 500; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
+.etapa-bola { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #F8F1F2; border: 1.5px solid var(--rose); color: var(--wine-2); }
+.etapa-bola svg { width: 28px; height: 28px; }
+.etapa-bola b { position: absolute; top: -5px; right: -7px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: var(--copper-ink); color: #fff; font-size: .72rem; font-weight: 600; }
+.etapas-lista { gap: var(--s2); }
+.etapa-item { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1) var(--s1) var(--s3); }
+.etapa-item .check { flex: 1 1 auto; min-width: 0; }
+.etapa-ic { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--wine-soft); color: var(--wine-2); flex: none; }
+.etapa-ic svg { width: 21px; height: 21px; }
+.etapa-txt { min-width: 0; overflow-wrap: anywhere; }
+.etapa-item.off { background: var(--surface-2); border-style: dashed; }
+.etapa-item.off .etapa-txt { color: var(--muted); text-decoration: line-through; }
+.etapa-item.off .etapa-ic { opacity: .45; }
+.etapa-item .orc-btns { flex: none; margin-left: 0; }
+.etapa-nova { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-end; }
+.etapa-nova .field { flex: 1 1 14rem; min-width: 0; }

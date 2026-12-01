@@ -866,6 +866,7 @@
   /* ---------- ícones vetoriais (grade de 24, traço arredondado) ---------- */
   const ICONES_LIVRETO = ['consulta', 'exames', 'ultrassom', 'injecao', 'puncao', 'laboratorio', 'transferencia', 'coracao', 'atividade', 'rotina', 'alarme', 'alcool', 'gelo', 'estetica', 'geladeira', 'aviso', 'medicacao', 'telefone', 'mensagem', 'email', 'acompanhante', 'jejum', 'calendario', 'documento'];
   const ICONE_PALAVRA = [
+    [/^(?!.*transfer).*(congel|vitrific)/, 'gelo'], [/bi[óo]psia|pgt|gen[ée]tic/, 'laboratorio'],
     [/gatilho|indu[çc][ãa]o (final|da ovula)|esquec|alarme/, 'alarme'], [/ultrass|controle|monitor/, 'ultrassom'], [/pun[çc]|capta|[óo]vulo/, 'puncao'],
     [/transfer|embri/, 'transferencia'], [/beta|gravidez|positivo/, 'coracao'], [/laborat|fertiliza|cultivo/, 'laboratorio'],
     [/estimul|inje|aplica|medica|progesterona|endom|l[úu]tea/, 'injecao'], [/insemina/, 'laboratorio'], [/rela[çc][ãa]o|coito|f[ée]rtil/, 'coracao'],
@@ -913,6 +914,21 @@
       default: c(12, 12, 3, 'F');
     }
     doc.setLineCap('butt'); doc.setLineJoin('miter');
+  }
+  // o mesmo desenho dos ícones do livreto, em SVG, para a tela (prévia das etapas)
+  function iconeSVG(nome) {
+    const f = n => +n.toFixed(2); const partes = []; let d = '';
+    const svg = {
+      setDrawColor() {}, setFillColor() {}, setLineWidth() {}, setLineCap() {}, setLineJoin() {},
+      line(a, b, c, e) { partes.push(`<path d="M${f(a)} ${f(b)}L${f(c)} ${f(e)}"/>`); },
+      moveTo(x, y) { d += `M${f(x)} ${f(y)}`; }, lineTo(x, y) { d += `L${f(x)} ${f(y)}`; },
+      curveTo(a, b, c, e, x, y) { d += `C${f(a)} ${f(b)} ${f(c)} ${f(e)} ${f(x)} ${f(y)}`; }, close() { d += 'Z'; },
+      stroke() { if (d) partes.push(`<path d="${d}"/>`); d = ''; },
+      circle(x, y, r, st) { partes.push(`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}"${st === 'F' ? ' fill="currentColor" stroke="none"' : ''}/>`); },
+      roundedRect(x, y, w, h, rx) { partes.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="${f(rx)}"/>`); }
+    };
+    desenharIcone(svg, nome, 12, 12, 24, [0, 0, 0], 1.6);
+    return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${partes.join('')}</svg>`;
   }
 
   /* ---------- dados do ciclo, já normalizados ---------- */
@@ -1045,7 +1061,7 @@
   // Etapas: ícones numerados ligados por uma trilha pontilhada
   function etapasLivro(L, etapas) {
     const { doc, M, W } = L; const w = W - 2 * M; const n = etapas.length;
-    const por = n <= 5 ? n : n <= 10 ? Math.ceil(n / 2) : 5;
+    const por = Math.ceil(n / Math.ceil(n / 5)); // até 5 por linha, linhas equilibradas (7 = 4 + 3, 11 = 4 + 4 + 3)
     const colW = w / Math.max(por, 3); const r = 7.6;
     const larguraLinha = Math.min(colW - 3, 40);
     for (let i0 = 0; i0 < n; i0 += por) {
@@ -1674,7 +1690,9 @@
     novaPagina(L);
     tituloPagina(L, clean(Tv.boas_vindas_titulo) || 'Que bom caminhar com você');
     if (Tv.boas_vindas) fluir(L, [blocoTexto(Tv.boas_vindas, { tam: 10.4, lh: 5.3 })]);
-    const etapas = clean(T.etapas).split('\n').map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
+    // etapas escolhidas para esta paciente (no ciclo); sem escolha, as do modelo
+    const daPaciente = Array.isArray((dados.ciclo || {}).etapas) ? dados.ciclo.etapas.filter(e => e && e.ativa !== false).map(e => clean(e.texto)).filter(Boolean) : null;
+    const etapas = daPaciente || clean(T.etapas).split('\n').map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
     if (etapas.length) { rotuloSecao(L, 'As etapas do seu ciclo'); L.y += 2; etapasLivro(L, etapas); }
     const cards = (T.cuidados || []).filter(c => clean(c.titulo) || clean(c.texto));
     if (cards.length) { rotuloSecao(L, 'Cuidados durante o tratamento'); L.y += 1.5; cuidadosLivro(L, cards); }
@@ -1698,5 +1716,5 @@
     return { blob: doc.output('blob'), nomeArquivo, avisos, paginas: doc.getNumberOfPages() };
   }
 
-  window.DocumentosPDF = { gerar, idade, dataExtenso, nomeDoArquivo, brl, resolverDatas, temDatas, ICONES_LIVRETO, iconeDe };
+  window.DocumentosPDF = { gerar, idade, dataExtenso, nomeDoArquivo, brl, resolverDatas, temDatas, ICONES_LIVRETO, iconeDe, iconeSVG };
 })();
