@@ -312,7 +312,7 @@
         <aside class="sidebar" aria-label="Menu principal">
           ${marca('marca-side')}
           <nav aria-label="Seções">${NAV.map(([r, t, i]) => `<a href="#${r}" data-nav="${r}">${ICON[i]}<span>${t}</span></a>`).join('')}</nav>
-          <button class="btn btn-primary cta" data-acao="nova-consulta">${ICON.plus}Nova consulta</button>
+          <button class="btn btn-primary cta" data-acao="nova-consulta">Nova consulta</button>
           <div class="who"><b>${esc(nomeMedica())}</b><br><span class="wrap-any">${esc(S.user.email || '')}</span>
             <button type="button" class="btn btn-quiet sair-btn" data-acao="sair">${ICON.logout}Sair da conta</button></div>
         </aside>
@@ -321,7 +321,6 @@
           <header class="topbar logado">
             <a class="brand" href="#inicio" aria-label="Início"><img src="${A['logo-symbol']}" alt=""><span><b>${MARCA_NOME}</b><small>${MARCA_ESP}</small></span></a>
             <span class="spacer"></span>
-            <button class="icon-btn" data-acao="nova-consulta" aria-label="Nova consulta">${ICON.plus}</button>
             <button class="icon-btn" data-acao="sair" aria-label="Sair da conta" title="Sair da conta">${ICON.logout}</button>
           </header>
           <main id="main" class="main" tabindex="-1"></main>
@@ -370,6 +369,7 @@
   /* =====================================================================
      Início
      ===================================================================== */
+  const ICON_CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
   async function viewInicio(main) {
     main.innerHTML = `<div class="skeleton"></div>`;
     const [ps, cs, acs] = await Promise.all([pacientes(true), DB.consultas.list({ limite: 60 }), DB.acompanhamentos.list().catch(() => [])]);
@@ -384,30 +384,31 @@
     const prodHoje = csMes.filter(c => new Date(c.data) >= hoje()).reduce((a, c) => a + (Number(c.valor) || 0), 0);
     const ult = cs.filter(c => c.status === 'finalizada').slice(0, 6);
     const rotP = {}; ps.forEach(p => Object.assign(rotP, rotulosConsultas(p.consultas)));
-    const linha = c => { const cl = clinicaPorId(c.clinica_id); const rt = rotP[c.id] || rotulosConsultas([c])[c.id]; return `<li><a class="row" href="#consulta-${esc(c.id)}"><span class="avatar" aria-hidden="true">${esc(iniciais(nomeP(c.paciente_id)))}</span><span class="grow"><span class="title nome-selo">${esc(nomeP(c.paciente_id))}${seloArea(rt.area, rt.rotulo)}</span><span class="meta"><span>${fmtData(c.data)} · ${fmtHora(c.data)}</span><span>${esc(cl ? cl.nome : '')}</span></span></span>${c.status === 'rascunho' ? '<span class="chip warn">Em andamento</span>' : ''}${ICON.chev.replace('<svg', '<svg class="chev"')}</a></li>`; };
+    const linha = (c, emAndamento) => { const cl = clinicaPorId(c.clinica_id); const rt = rotP[c.id] || rotulosConsultas([c])[c.id]; return `<li><a class="row row-cons" href="#consulta-${esc(c.id)}"><span class="avatar" aria-hidden="true">${esc(iniciais(nomeP(c.paciente_id)))}</span><span class="grow"><span class="title">${esc(nomeP(c.paciente_id))}</span><span class="row-tags">${seloArea(rt.area, rt.rotulo)}${c.status === 'rascunho' && !emAndamento ? '<span class="chip warn">Em andamento</span>' : ''}</span><span class="meta"><span>${fmtData(c.data)} · ${fmtHora(c.data)}</span>${cl ? `<span>${esc(cl.nome)}</span>` : ''}</span></span>${ICON.chev.replace('<svg', '<svg class="chev"')}</a></li>`; };
+    const dataHoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     main.innerHTML = `
       <section class="hello">
-        <div>
-          <p class="muted small">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        <div class="hello-txt">
+          <p class="hello-data">${esc(dataHoje)}</p>
           <h1>${saud}, ${esc(nomeMedica())}</h1>
           <p class="lead">${rasc.length ? `Você tem ${rasc.length} ${rasc.length === 1 ? 'consulta em andamento' : 'consultas em andamento'}.` : 'Tudo em dia. Pronta para a próxima paciente?'}</p>
-          <div class="actions" style="margin-top:1rem">
-            <button class="btn btn-primary" data-x="nova-consulta">${ICON.plus}Nova consulta</button>
-            <button class="btn btn-ghost" data-x="nova-paciente">Cadastrar paciente</button>
-          </div>
+        </div>
+        <div class="hello-acoes">
+          <button class="btn btn-primary" data-x="nova-consulta">Nova consulta</button>
+          <button class="btn btn-ghost" data-x="nova-paciente">Nova paciente</button>
         </div>
         <img src="${A['logo-symbol']}" alt="">
       </section>
-      <div class="stats" role="list">
-        <div class="stat" role="listitem"><b>${ps.length}</b><span>pacientes</span></div>
-        <div class="stat" role="listitem"><b>${hojeN}</b><span>consultas hoje</span></div>
-        <a class="stat stat-link" role="listitem" href="#producao"><b>${PDF.brl(prodMes)}</b><span>a receber no mês${prodHoje ? ` · hoje ${PDF.brl(prodHoje)}` : ''}</span></a>
+      <div class="stats stats-inicio" role="list">
+        <a class="stat stat-link stat-dest" role="listitem" href="#producao"><span class="stat-ic" aria-hidden="true">${ICON.cash}</span><span class="stat-txt"><span>A receber no mês</span><b>${PDF.brl(prodMes)}</b>${prodHoje ? `<small>hoje ${PDF.brl(prodHoje)}</small>` : ''}</span>${ICON.chev.replace('<svg', '<svg class="chev"')}</a>
+        <div class="stat" role="listitem"><span class="stat-ic" aria-hidden="true">${ICON_CAL}</span><span class="stat-txt"><span>Consultas hoje</span><b>${hojeN}</b></span></div>
+        <div class="stat" role="listitem"><span class="stat-ic" aria-hidden="true">${ICON.users}</span><span class="stat-txt"><span>Pacientes</span><b>${ps.length}</b></span></div>
       </div>
       ${!S.clinicas.length ? `<div class="alert info" style="margin-top:1rem">${ICON.alert}<p>Comece cadastrando as clínicas onde você atende — o nome delas sai no receituário. <a href="#clinicas">Cadastrar clínica</a></p></div>` : ''}
-      ${rasc.length ? `<h2 class="rule">Em andamento</h2><ul class="list">${rasc.map(linha).join('')}</ul>` : ''}
+      ${rasc.length ? `<h2 class="rule">Em andamento</h2><ul class="list">${rasc.map(c => linha(c, true)).join('')}</ul>` : ''}
       ${acompInicioHTML(acs, ps)}
       <h2 class="rule">Últimas consultas</h2>
-      ${ult.length ? `<ul class="list">${ult.map(linha).join('')}</ul>` : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma consulta finalizada ainda</h3><p>As consultas finalizadas aparecem aqui, com acesso rápido ao prontuário e ao receituário.</p></div>`}`;
+      ${ult.length ? `<ul class="list">${ult.map(c => linha(c)).join('')}</ul>` : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma consulta finalizada ainda</h3><p>As consultas finalizadas aparecem aqui, com acesso rápido ao prontuário e ao receituário.</p></div>`}`;
     main.querySelector('[data-x="nova-consulta"]').addEventListener('click', () => dialogoNovaConsulta());
     main.querySelector('[data-x="nova-paciente"]').addEventListener('click', () => dialogoPaciente(null, p => { location.hash = '#paciente-' + p.id; }));
   }
@@ -434,7 +435,7 @@
     const sel = (id, rot, opts, val) => campo(rot, `<select id="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`);
     main.innerHTML = `
       <div class="page-head"><div><h1>Pacientes</h1><p class="muted small">${ps.length} ${ps.length === 1 ? 'paciente cadastrada' : 'pacientes cadastradas'}</p></div>
-        <button class="btn btn-primary" data-x="nova">${ICON.plus}Nova paciente</button></div>
+        <button class="btn btn-primary" data-x="nova">Nova paciente</button></div>
       <section class="card filtros" aria-label="Busca e filtros">
         <div class="search"><label class="sr-only" for="busca">Buscar paciente</label>${ICON.search}<input id="busca" type="search" placeholder="Buscar por nome, CPF, telefone, convênio ou área" autocomplete="off" value="${esc(FP.busca)}"></div>
         <div class="filtros-grid">
@@ -475,7 +476,7 @@
       const ativos = [FP.busca.trim(), FP.clinica, FP.periodo, FP.convenio, FP.area].filter(Boolean).length;
       $('#res-count', main).textContent = ps.length ? `${fs.length} de ${ps.length} ${ps.length === 1 ? 'paciente' : 'pacientes'}${ativos ? ` · ${ativos} ${ativos === 1 ? 'filtro ativo' : 'filtros ativos'}` : ''}` : '';
       main.querySelector('[data-x="limpar"]').hidden = !ativos;
-      if (!ps.length) { lista.innerHTML = `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma paciente ainda</h3><p>Cadastre a primeira paciente e vincule às clínicas onde ela é atendida.</p><button class="btn btn-primary" data-x="nova2">${ICON.plus}Cadastrar paciente</button></div>`; lista.querySelector('[data-x="nova2"]').addEventListener('click', nova); return; }
+      if (!ps.length) { lista.innerHTML = `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma paciente ainda</h3><p>Cadastre a primeira paciente e vincule às clínicas onde ela é atendida.</p><button class="btn btn-primary" data-x="nova2">Cadastrar paciente</button></div>`; lista.querySelector('[data-x="nova2"]').addEventListener('click', nova); return; }
       if (!fs.length) { lista.innerHTML = `<div class="empty"><h3>Nenhuma paciente encontrada</h3><p>Confira a grafia da busca ou limpe os filtros.</p></div>`; return; }
       if (FP.ordem === 'clinica') {
         const grupos = S.clinicas.map(c => [c.nome, fs.filter(p => p.clinicas.includes(c.id))]).filter(g => g[1].length);
@@ -557,7 +558,7 @@
         ${p.clinicas.length ? `<div class="chips" style="margin-top:12px">${p.clinicas.map(clinicaPorId).filter(Boolean).map(c => `<span class="chip">${esc(c.nome)}</span>`).join('')}</div>` : ''}
         ${temAlergia(p.alergias) ? `<div class="alert danger" style="margin-top:16px">${ICON.alert}<p><b>Alergias:</b> ${esc(p.alergias)}</p></div>` : ''}
         <div class="pac-facts">${fato('Telefone', p.telefone)}${fato('E-mail', p.email)}${fato('CPF', p.cpf)}${fato('Carteirinha', p.carteirinha)}${fato('Profissão', p.profissao)}${fato('Endereço', [p.endereco, [p.cidade, p.uf].filter(Boolean).join('/')].filter(Boolean).join(' — '))}${fato('Antecedentes', p.antecedentes)}${fato('Medicações em uso', p.medicacoes_uso)}${fato('Observações', p.observacoes)}</div>
-        <div class="actions" style="margin-top:20px"><button class="btn btn-primary" data-x="nova">${ICON.plus}Nova consulta</button><button class="btn btn-ghost" data-x="editar">Editar ficha</button></div>
+        <div class="actions" style="margin-top:20px"><button class="btn btn-primary" data-x="nova">Nova consulta</button><button class="btn btn-ghost" data-x="editar">Editar ficha</button></div>
       </section>
       <section class="card acomp-card" id="acomp-card" hidden aria-labelledby="acomp-card-tit"></section>
       <div class="tabs abas-ficha" role="tablist" aria-label="Histórico da paciente">
@@ -569,7 +570,7 @@
         <div id="tl"></div>
       </div>
       <div id="pn-docs" role="tabpanel" aria-labelledby="tab-docs" ${abaFicha === 'docs' ? '' : 'hidden'}>
-        <div class="page-head" style="margin:0 0 12px"><p class="muted small">Tudo o que foi emitido para ${esc((p.nome || '').split(' ')[0])}, com data e hora. Abra para imprimir, baixar ou reenviar.</p><div class="actions"><button type="button" class="btn btn-ghost" data-x="juntar-docs">${ICON.doc}Juntar em um PDF</button><button type="button" class="btn btn-ghost" data-x="enviar-docs">${ICON.share}Enviar</button><button type="button" class="btn btn-primary" data-x="novo-doc">${ICON.plus}Novo documento</button></div></div>
+        <div class="page-head" style="margin:0 0 12px"><p class="muted small">Tudo o que foi emitido para ${esc((p.nome || '').split(' ')[0])}, com data e hora. Abra para imprimir, baixar ou reenviar.</p><div class="actions"><button type="button" class="btn btn-ghost" data-x="juntar-docs">${ICON.doc}Juntar em um PDF</button><button type="button" class="btn btn-ghost" data-x="enviar-docs">${ICON.share}Enviar</button><button type="button" class="btn btn-primary" data-x="novo-doc">Novo documento</button></div></div>
         <div class="filter-chips" role="group" aria-label="Filtrar documentos por tipo" style="margin-bottom:12px"><button type="button" data-fd="" aria-pressed="true">Todos</button>${Object.entries(NOME_DOC).map(([k, t]) => `<button type="button" data-fd="${k}" aria-pressed="false">${t}</button>`).join('')}</div>
         <div id="docs-pac"></div>
       </div>`;
@@ -770,10 +771,10 @@
     main.innerHTML = `
       ${cabecalhoConsulta(`<span id="savestate" class="savestate" role="status">Rascunho salvo</span>`)}
       <div class="consulta-grid">
-        <nav class="secnav" aria-label="Seções da consulta">${SECOES.map(([id, t]) => `<a href="#${id}" data-sec="${id}" ${id === 's-ciclo' && !fert ? 'hidden' : ''}><span class="dot" aria-hidden="true"></span>${t}</a>`).join('')}</nav>
+        <nav class="secnav" aria-label="Etapas da consulta"><p class="secnav-tit">Etapas da consulta</p><ol>${SECOES.map(([id, t]) => `<li data-step="${id}" ${id === 's-ciclo' && !fert ? 'hidden' : ''}><a href="#${id}" data-sec="${id}"><span class="step-n" aria-hidden="true"></span><span class="step-t">${esc(ETAPA_CURTA[id] || t)}</span></a></li>`).join('')}</ol></nav>
         <form id="f-consulta" class="com-barra" novalidate autocomplete="off">
           <div class="card" style="margin-bottom:12px">
-            <div class="grid grid-2 grid-4">
+            <div class="grid grid-2 cons-topo">
               ${campo('Clínica', `<select id="c-cl" name="clinica_id">${S.clinicas.filter(c => c.ativa !== false || c.id === C.clinica_id).map(c => `<option value="${esc(c.id)}" ${c.id === C.clinica_id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`)}
               ${campo('Data e hora', `<input id="c-data" name="data" type="datetime-local" value="${toLocalInput(C.data)}">`)}
               ${campo('Área da consulta', `<select id="c-area" name="area">${[...new Set([...AREAS, areaDe(C)])].map(a => `<option ${a === areaDe(C) ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`)}
@@ -788,11 +789,11 @@
           ${sec(2, `<p class="muted small">Cada documento é salvo na ficha da paciente, com data e hora, assim que você gera o PDF. Você pode emitir quantos precisar.</p>
             <div id="docs-lista" style="margin-top:12px"></div>
             <p class="label" style="margin:16px 0 8px">Emitir documento</p>
-            <div class="actions doc-tipos">${TIPOS_DOC.map(([t, rot]) => `<button type="button" class="btn btn-ghost" data-x="doc-novo" data-tipo="${t}" ${t === 'livreto' && !fert ? 'hidden' : ''}>${ICON.plus}${rot}</button>`).join('')}</div>
+            <div class="doc-tipos">${TIPOS_DOC.map(([t, rot]) => `<button type="button" class="doc-tipo" data-x="doc-novo" data-tipo="${t}" title="${esc(rot)}" ${t === 'livreto' && !fert ? 'hidden' : ''}>${ICONE_TIPO[t]}<span>${esc(DOC_CURTO[t])}</span></button>`).join('')}</div>
             <div id="doc-editor"></div>`)}
           <div class="bottombar">
             <button type="button" class="btn btn-ghost" data-x="ir-docs">${ICON.doc}Documentos</button>
-            <button type="button" class="btn btn-primary" data-x="finalizar">${ICON.check}Finalizar consulta</button>
+            <button type="button" class="btn btn-primary" data-x="finalizar">${ICON.check}<span>Finalizar<span class="so-largo"> consulta</span></span></button>
           </div>
           <p style="margin-top:16px;text-align:center"><button type="button" class="btn btn-quiet small" data-x="excluir">Excluir este rascunho</button></p>
         </form>
@@ -859,6 +860,7 @@
         try { clearTimeout(salvarTimer); sujo = false; await DB.consultas.remove(C.id); toast('Rascunho excluído.'); location.hash = '#paciente-' + C.paciente_id; } catch (err) { falha(err); }
       }
     });
+    alturaCabecalho(); etapaAtual();
     $$('.secnav a', main).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); const d = document.getElementById(a.dataset.sec); d.open = true; d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); d.querySelector('summary').focus({ preventScroll: true }); }));
   }
 
@@ -921,20 +923,36 @@
     if (mais) mais.addEventListener('click', () => { ANT.todas = true; const n = vis.length; desenharAnteriores(); const li = $$('#anot-ant .ant-item')[n]; if (li) { li.setAttribute('tabindex', '-1'); li.focus(); } });
   }
 
+  // etapas da consulta: a etapa em que a médica está fica destacada (no computador, o menu acompanha a rolagem)
+  const ETAPA_CURTA = { 's-anot': 'Anotações', 's-ciclo': 'Ciclo e livreto', 's-docs': 'Documentos' };
+  function alturaCabecalho() { const ctx = $('.sticky-ctx'); if (ctx) document.documentElement.style.setProperty('--ctx-h', ctx.offsetHeight + 'px'); }
+  function etapaAtual() {
+    const links = $$('.secnav a'); if (!links.length) return;
+    const ctx = $('.sticky-ctx'), lim = (ctx ? ctx.getBoundingClientRect().bottom : 120) + 48;
+    const vis = SECOES.map(([id]) => document.getElementById(id)).filter(d => d && !d.hidden);
+    let atual = vis[0];
+    vis.forEach(d => { if (d.getBoundingClientRect().top <= lim) atual = d; });
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && vis.length) atual = vis[vis.length - 1];
+    links.forEach(a => { if (atual && a.dataset.sec === atual.id) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current'); });
+  }
+  let etapaRaf = 0;
+  addEventListener('scroll', () => { if (!etapaRaf) etapaRaf = requestAnimationFrame(() => { etapaRaf = 0; etapaAtual(); }); }, { passive: true });
+  addEventListener('resize', () => { alturaCabecalho(); etapaAtual(); });
+
   function marcarSecoes() { $$('.secnav a').forEach(a => { const s = SECOES.find(x => x[0] === a.dataset.sec); a.classList.toggle('filled', !!s[2](C.registro, C)); }); }
   // seção do ciclo: só em consulta de fertilidade (os dados ficam guardados se a área mudar)
   function mostrarCiclo() {
     const fert = ehFertilidade(C); const s = $('#s-ciclo'); if (!s) return;
-    s.hidden = !fert; $$('[data-sec="s-ciclo"], [data-x="doc-novo"][data-tipo="livreto"]').forEach(a => { a.hidden = !fert; });
+    s.hidden = !fert; $$('[data-step="s-ciclo"], [data-x="doc-novo"][data-tipo="livreto"]').forEach(a => { a.hidden = !fert; });
     if (fert && !$('#ciclo-corpo .ciclo')) { if (!C.registro.ciclo_tratamento) C.registro.ciclo_tratamento = cicloVazio(); s.open = true; desenharCicloConsulta(); }
     let n = 0; SECOES.forEach(([id]) => { const d = document.getElementById(id); if (d && !d.hidden) d.querySelector('.num').textContent = ++n; });
   }
   function desenharCicloConsulta() {
     const box = $('#ciclo-corpo'); if (!box) return;
     const ci = C.registro.ciclo_tratamento || (C.registro.ciclo_tratamento = cicloVazio());
-    box.innerHTML = cicloCamposHTML('cic', ci, { acoes: `<div class="actions ciclo-livreto">
-        <button type="button" class="btn btn-ghost" data-x="livreto-previa">${ICON.open}Pré-visualizar livreto</button>
-        <button type="button" class="btn btn-ghost" data-x="livreto-salvar">${ICON.check}Salvar livreto</button>
+    box.innerHTML = cicloCamposHTML('cic', ci, { acoes: `<div class="acoes-trio ciclo-livreto">
+        <button type="button" class="btn btn-ghost" data-x="livreto-previa">${ICON.open}Pré-visualizar</button>
+        <button type="button" class="btn btn-ghost" data-x="livreto-salvar">${ICON.check}Salvar</button>
         <button type="button" class="btn btn-primary" data-x="livreto-emitir">${ICON.guide}Salvar e gerar livreto</button></div>
       <div class="actions"><button type="button" class="btn btn-quiet" data-x="ciclo-receita">${ICON.doc}Montar receita com estas medicações</button></div>
       <div class="acomp-ciclo" data-acomp-ciclo></div>` });
@@ -948,7 +966,7 @@
     if (!box.isConnected) return;
     box.innerHTML = `<p class="label">Acompanhamento online</p>
       <p class="small muted">${a ? `${esc(primeiroNome(CP))} acompanha em <a href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${esc(linkCurto(a))}</a>${a.consulta_id === C.id ? ', com o ciclo desta consulta' : ''}. Mudou o ciclo aqui? Atualize para ela ver.` : `Uma página só de ${esc(primeiroNome(CP))}, com o calendário destas medicações para ela marcar o que já usou. Ela entra com os ${PIN_DIGITOS} primeiros números do CPF.`}</p>
-      <div class="actions"><button type="button" class="btn btn-ghost" data-x="acomp-publicar">${a ? `${ICON.share}Atualizar o acompanhamento com este ciclo` : `${ICON.plus}Criar acompanhamento online`}</button>${a ? `<a class="btn btn-quiet" href="#acompanhamento-${esc(CP.id)}">${ICON.open}Abrir acompanhamento</a>` : ''}</div>`;
+      <div class="actions"><button type="button" class="btn btn-ghost" data-x="acomp-publicar">${a ? `${ICON.share}Atualizar o acompanhamento com este ciclo` : `Criar acompanhamento online`}</button>${a ? `<a class="btn btn-quiet" href="#acompanhamento-${esc(CP.id)}">${ICON.open}Abrir acompanhamento</a>` : ''}</div>`;
   }
 
   /* =====================================================================
@@ -1088,7 +1106,7 @@
     const cab = txt => `<div class="acomp-cab"><span class="etapa-ic" aria-hidden="true">${PDF.iconeSVG('calendario')}</span><div class="grow"><h2 id="acomp-card-tit">Acompanhamento online</h2>${txt}</div></div>`;
     if (!a) {
       box.innerHTML = `${cab(`<p class="small muted">Uma página só de ${esc(primeiroNome(p))}, com o plano do ciclo e o calendário das medicações para ela marcar o que já usou. O link tem as iniciais dela e ela entra com os ${PIN_DIGITOS} primeiros números do CPF.</p>`)}${semCpf}
-        <div class="actions"><button type="button" class="btn btn-primary" data-x="acomp-criar">${ICON.plus}Criar acompanhamento</button></div>`;
+        <div class="actions"><button type="button" class="btn btn-primary" data-x="acomp-criar">Criar acompanhamento</button></div>`;
     } else {
       const cal = calDoAcomp(a); const R = CAL.resumo(cal, a.marcacoes);
       box.innerHTML = `${cab(`<p class="acomp-url"><a href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${esc(linkCurto(a))}</a>${a.ativo ? '' : ' <span class="chip warn">Link bloqueado</span>'}</p><p class="small muted">${metaAcomp(cal, R, a).map(esc).join(' · ')}${R.semMarcar ? ` · <b class="acomp-falta">${R.semMarcar} sem marcação</b>` : ''}</p>`)}${semCpf}
@@ -1111,7 +1129,7 @@
     if (!p) { main.innerHTML = `<div class="empty"><h2>Paciente não encontrada</h2><p><a href="#pacientes">Voltar para pacientes</a></p></div>`; return; }
     const voltar = `<a class="back" href="#paciente-${esc(pid)}">${ICON.back}Ficha da paciente</a>`;
     if (!a0) {
-      main.innerHTML = `${voltar}<div class="empty"><img src="${A['logo-symbol']}" alt=""><h2>Acompanhamento online</h2><p>Uma página só de ${esc(primeiroNome(p))}, com o plano do ciclo e o calendário das medicações para ela marcar o que já usou. O plano vem do ciclo da última consulta de fertilidade.</p><button type="button" class="btn btn-primary" data-x="acomp-criar">${ICON.plus}Criar acompanhamento</button></div>`;
+      main.innerHTML = `${voltar}<div class="empty"><img src="${A['logo-symbol']}" alt=""><h2>Acompanhamento online</h2><p>Uma página só de ${esc(primeiroNome(p))}, com o plano do ciclo e o calendário das medicações para ela marcar o que já usou. O plano vem do ciclo da última consulta de fertilidade.</p><button type="button" class="btn btn-primary" data-x="acomp-criar">Criar acompanhamento</button></div>`;
       const b = main.querySelector('[data-x="acomp-criar"]');
       b.addEventListener('click', () => ocupado(b, async () => { await criarAcompDaFicha(p); await viewAcompanhamento(main, pid); }).catch(falha));
       return;
@@ -1201,6 +1219,17 @@
   /* =====================================================================
      Documentos: editor, emissão, arquivo da paciente
      ===================================================================== */
+  // tipos de documento em blocos (ícone + nome curto), sem o sinal de “+”
+  const DOC_CURTO = { receita: 'Receita', exames: 'Exames', atestado: 'Atestado', orientacoes: 'Orientações', orcamento: 'Orçamento', livreto: 'Livreto' };
+  const svgDoc = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICONE_TIPO = {
+    receita: svgDoc('<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>'),
+    exames: svgDoc('<path d="M14.5 2.5v16.8a2.5 2.5 0 0 1-5 0V2.5"/><path d="M8 2.5h8M9.5 15h5"/>'),
+    atestado: svgDoc('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 14 2 2 4-4"/>'),
+    orientacoes: svgDoc('<path d="M2.5 4.5h6a3.5 3.5 0 0 1 3.5 3.5v12a2.5 2.5 0 0 0-2.5-2.5h-7z"/><path d="M21.5 4.5h-6A3.5 3.5 0 0 0 12 8v12a2.5 2.5 0 0 1 2.5-2.5h7z"/>'),
+    orcamento: svgDoc('<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>'),
+    livreto: svgDoc('<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2"/><path d="M19 17v4H6"/><path d="M12 13.2l-2.1-2a1.35 1.35 0 0 1 2.1-1.7 1.35 1.35 0 0 1 2.1 1.7z"/>')
+  };
   const TIPOS_DOC = [['receita', 'Receita'], ['exames', 'Solicitação de exames'], ['atestado', 'Atestado'], ['orientacoes', 'Orientações / folheto'], ['orcamento', 'Orçamento'], ['livreto', 'Livreto do ciclo']];
   const NOME_DOC = { receita: 'Receita', exames: 'Solicitação de exames', atestado: 'Atestado', orientacoes: 'Orientações', orcamento: 'Orçamento', registro: 'Registro da consulta', livreto: 'Livreto do ciclo' };
   const ASSINAVEIS = ['receita', 'exames', 'atestado'];
@@ -1218,14 +1247,14 @@
 
   // Painel "Meus medicamentos": toque para adicionar
   const medsPainelHTML = pref => `<div class="meds">
-      <div class="meds-head"><p class="label">Meus medicamentos — toque para adicionar</p><button type="button" class="btn btn-quiet" data-med-novo>${ICON.plus}Cadastrar medicamento</button></div>
+      <div class="meds-head"><p class="label">Meus medicamentos — toque para adicionar</p><button type="button" class="btn btn-quiet" data-med-novo>Cadastrar medicamento</button></div>
       <div class="search"><label class="sr-only" for="${pref}-mq">Buscar nos meus medicamentos</label>${ICON.search}<input id="${pref}-mq" data-medq type="search" placeholder="Buscar nos meus medicamentos" autocomplete="off"></div>
       <div class="med-chips" data-lista="meds"></div></div>`;
   function desenharMeds(painel) {
     const lista = painel.querySelector('[data-lista="meds"]'); const q = norm(painel.querySelector('[data-medq]').value).trim();
     const m = S.favoritos.filter(f => !q || norm(f.nome + ' ' + f.apresentacao).includes(q)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     lista.innerHTML = !S.favoritos.length ? `<p class="muted small">Você ainda não cadastrou medicamentos. Toque em “Cadastrar medicamento” — ou, numa receita, na estrela de um item para guardá-lo.</p>`
-      : m.length ? m.slice(0, 40).map(f => `<button type="button" class="med-chip" data-med="${esc(f.id)}"><span class="med-n">${esc(f.nome)}</span><span class="med-a">${esc([f.apresentacao, f.via].filter(Boolean).join(' · '))}</span>${ICON.plus}</button>`).join('') + (m.length > 40 ? `<p class="muted small">Mostrando 40 de ${m.length}. Refine a busca.</p>` : '')
+      : m.length ? m.slice(0, 40).map(f => `<button type="button" class="med-chip" data-med="${esc(f.id)}"><span class="med-n">${esc(f.nome)}</span><span class="med-a">${esc([f.apresentacao, f.via].filter(Boolean).join(' · '))}</span></button>`).join('') + (m.length > 40 ? `<p class="muted small">Mostrando 40 de ${m.length}. Refine a busca.</p>` : '')
       : `<p class="muted small">Nenhum medicamento encontrado.</p>`;
   }
 
@@ -1240,14 +1269,14 @@
       ${medsPainelHTML(pref)}
       <p class="label">Medicamentos desta receita</p>
       <ol class="rx-list" data-lista="rx"></ol>
-      <div class="actions"><button type="button" class="btn btn-quiet" data-ed="rx-add">${ICON.plus}Adicionar medicamento em branco</button></div>
+      <div class="actions"><button type="button" class="btn btn-add" data-ed="rx-add">Adicionar medicamento em branco</button></div>
       ${areaTexto(pref + '-or', '', E.orientacoes, { rot: 'Orientações (saem na receita)', linhas: 3, campo: 'orientacoes', attrs: 'data-e="orientacoes"', ph: 'Uma orientação por linha. Comece com “-” para virar tópico.' })}
       <label class="check"><input type="checkbox" data-e="incluir_orientacoes" ${E.incluir_orientacoes !== false ? 'checked' : ''}> Incluir as orientações na receita</label>`;
     else if (E.tipo === 'exames') corpo = `
       <div class="actions"><button type="button" class="btn btn-ghost" data-ed="usar-modelo">${ICON.layers}Usar pacote de exames</button><button type="button" class="btn btn-quiet" data-ed="salvar-modelo">Salvar como pacote</button></div>
       <p class="label">Exames</p>
       <ul class="ex-list" data-lista="ex"></ul>
-      <div class="actions"><button type="button" class="btn btn-quiet" data-ed="ex-add">${ICON.plus}Adicionar exame</button></div>
+      <div class="actions"><button type="button" class="btn btn-add" data-ed="ex-add">Adicionar exame</button></div>
       ${areaTexto(pref + '-ind', '', E.indicacao, { rot: 'Indicação clínica', linhas: 2, campo: 'indicacao_exames', attrs: 'data-e="indicacao"' })}`;
     else if (E.tipo === 'atestado') corpo = `
       <div class="actions"><button type="button" class="btn btn-ghost" data-ed="usar-modelo">${ICON.layers}Usar modelo de atestado</button><button type="button" class="btn btn-quiet" data-ed="salvar-modelo">Salvar como modelo</button></div>
@@ -1269,7 +1298,7 @@
     box.innerHTML = `<section class="doc-editor" aria-label="${esc(titulos[E.tipo])}">
         <div class="doc-editor-head"><h3>${esc(titulos[E.tipo])}</h3><button type="button" class="btn btn-quiet" data-ed="descartar">Descartar</button></div>
         <div class="stack">${selClin}${corpo}</div>
-        <div class="actions doc-acoes"><button type="button" class="btn btn-ghost" data-ed="previa">${ICON.open}Pré-visualizar</button><button type="button" class="btn btn-ghost" data-ed="salvar">${ICON.check}Salvar</button><button type="button" class="btn btn-primary" data-ed="emitir">${E.assinar ? ICON.seal + 'Assinar e gerar PDF' : ICON.check + 'Salvar e gerar PDF'}</button></div>
+        <div class="acoes-trio doc-acoes"><button type="button" class="btn btn-ghost" data-ed="previa">${ICON.open}Pré-visualizar</button><button type="button" class="btn btn-ghost" data-ed="salvar">${ICON.check}Salvar</button><button type="button" class="btn btn-primary" data-ed="emitir">${E.assinar ? ICON.seal + 'Assinar e gerar PDF' : ICON.check + 'Salvar e gerar PDF'}</button></div>
       </section>`;
     const sec = box.querySelector('.doc-editor');
     const drawRx = foco => { const ol = sec.querySelector('[data-lista="rx"]'); if (!ol) return; ol.innerHTML = E.itens.length ? rxItensHTML(E.itens, true, pref) : `<li class="muted small">Toque num medicamento acima para adicioná-lo, ou use uma receita padrão.</li>`; if (foco) sec.querySelector(`#${pref}-n-${E.itens.length - 1}`)?.focus(); };
@@ -1387,7 +1416,7 @@
       <datalist id="${pref}-grupos">${GRUPOS_ORC.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
       <p class="label">Itens</p>
       <ol class="orc-list" data-lista="orc"></ol>
-      <div class="actions"><button type="button" class="btn btn-ghost" data-o="add">${ICON.plus}Adicionar item</button></div>
+      <div class="actions"><button type="button" class="btn btn-add" data-o="add">Adicionar item</button></div>
       <div class="grid grid-2">
         ${campo('Desconto (R$)', `<input id="${pref}-od" data-o="desconto" inputmode="decimal" value="${esc(fmtValor(parseValor(c.desconto)))}" placeholder="0,00">`)}
         ${campo('Validade do orçamento (dias)', `<input id="${pref}-ov" data-o="validade_dias" type="number" min="0" max="365" inputmode="numeric" value="${esc(c.validade_dias ?? 15)}">`)}
@@ -1551,7 +1580,7 @@
     const lst = modelosDo('livreto');
     const pr = ci.procedimento || {};
     return `<div class="ciclo stack" data-pref="${pref}" data-rel="${relativo ? 1 : 0}">
-      ${relativo ? '' : `<div class="actions ciclo-padroes"><button type="button" class="btn btn-ghost" data-cx="padrao-usar">${ICON.layers}Usar protocolo padrão</button><button type="button" class="btn btn-quiet" data-cx="padrao-salvar">Salvar como protocolo padrão</button></div>`}
+      ${relativo ? '' : `<div class="actions acoes-par ciclo-padroes"><button type="button" class="btn btn-ghost" data-cx="padrao-usar" title="Usar um protocolo padrão">${ICON.layers}Usar protocolo</button><button type="button" class="btn btn-ghost" data-cx="padrao-salvar" title="Salvar como protocolo padrão">Salvar protocolo</button></div>`}
       ${ci.copiado_de && !relativo ? `<div class="alert info" data-ciclo-copia>${ICON.layers}<p>Ciclo trazido da consulta de ${esc(fmtData(ci.copiado_de.data))} — confira as doses e as datas. <button type="button" class="btn btn-quiet small" data-cx="novo-ciclo">Começar um ciclo novo</button></p></div>` : ''}
       <div class="grid grid-2 ${relativo ? '' : 'grid-4'}">
         ${campo('Tratamento', `<select id="${pref}-pt" data-ci="protocolo">${[...new Set([...PROTOCOLOS, ci.protocolo].filter(Boolean))].map(p => `<option ${p === ci.protocolo ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
@@ -1562,14 +1591,14 @@
       <p class="small muted" data-ciclo-resumo aria-live="polite"></p>
       <h3 class="ciclo-tit">Medicações da estimulação</h3>
       <p class="small muted">Cada linha vira uma faixa no calendário do livreto, do dia indicado ao último. Para mudar a dose no meio do ciclo, adicione outra linha.</p>
-      <div class="chips ciclo-chips" role="group" aria-label="Adicionar medicação frequente">${MEDS_CICLO.slice(0, ATALHOS_CICLO).map(([n]) => `<button type="button" class="chip var-chip" data-cadd="${esc(n)}">${ICON.plus.replace('<svg', '<svg width="14" height="14"')}${esc(n)}</button>`).join('')}</div>
+      <div class="chips ciclo-chips" role="group" aria-label="Adicionar medicação frequente">${MEDS_CICLO.slice(0, ATALHOS_CICLO).map(([n]) => `<button type="button" class="chip var-chip" data-cadd="${esc(n)}">${esc(n)}</button>`).join('')}</div>
       <datalist id="${pref}-dl-meds">${unicos([...MEDS_CICLO.map(m => m[0]), ...S.favoritos.map(f => f.nome)]).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <datalist id="${pref}-dl-fin">${FINAIS_CICLO.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <ol class="ciclo-lista" data-lista="cmeds"></ol>
-      <div class="actions"><button type="button" class="btn btn-ghost" data-cx="med-add">${ICON.plus}Adicionar medicação</button></div>
+      <div class="actions"><button type="button" class="btn btn-add" data-cx="med-add">Adicionar medicação</button></div>
       <h3 class="ciclo-tit">Ultrassons e exames de controle</h3>
       <ol class="ciclo-lista" data-lista="cctl"></ol>
-      <div class="actions"><button type="button" class="btn btn-ghost" data-cx="ctl-add">${ICON.plus}Adicionar controle</button></div>
+      <div class="actions"><button type="button" class="btn btn-add" data-cx="ctl-add">Adicionar controle</button></div>
       <h3 class="ciclo-tit" data-proc-tit>${esc(rotuloProc(ci.protocolo))}</h3>
       <div class="grid grid-2">
         ${relativo ? campo('Dia do ciclo', `<input id="${pref}-pd" data-cp="dia" type="number" min="1" max="35" inputmode="numeric" value="${esc(pr.dia || '')}" ${pr.a_definir ? 'disabled' : ''}>`) : campo('Data', `<input id="${pref}-pd" data-cp="data" type="date" value="${esc(pr.data || '')}" ${pr.a_definir ? 'disabled' : ''}>`)}
@@ -1579,7 +1608,7 @@
       <p class="label">Medicações da reta final</p>
       <p class="small muted">Bloqueio, gatilho, antibiótico… com dia e horário: saem em destaque no livreto e no calendário.</p>
       <ol class="ciclo-lista" data-lista="cfin"></ol>
-      <div class="actions"><button type="button" class="btn btn-ghost" data-cx="fin-add">${ICON.plus}Adicionar medicação</button><button type="button" class="btn btn-quiet" data-cx="gatilho">${ICON.alert}Gatilho 36 h antes</button></div>
+      <div class="actions"><button type="button" class="btn btn-add" data-cx="fin-add">Adicionar medicação</button><button type="button" class="btn btn-quiet" data-cx="gatilho">${ICON.alert}Gatilho 36 h antes</button></div>
       ${campo('Recado para a paciente (sai no livreto)', `<textarea id="${pref}-ob" data-ci="obs" rows="2" placeholder="Ex.: traga os exames de sangue no primeiro controle.">${esc(ci.obs || '')}</textarea>`)}
       ${campo('Modelo do livreto', `<select id="${pref}-ml" data-ci="modelo_id"><option value="">Automático — conforme o tratamento</option>${lst.map(m => `<option value="${esc(m.id)}" ${m.id === ci.modelo_id ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select>`)}
       <p class="small muted" data-ciclo-modelo></p>
@@ -1590,7 +1619,7 @@
       <div class="etapas-padroes" data-etapas-padroes><p class="label">Padrões de etapas</p><div class="chips ciclo-chips" role="group" aria-label="Aplicar um padrão de etapas" data-etapas-pad></div></div>
       <ol class="ciclo-lista etapas-lista" data-lista="cetapas" aria-label="Etapas do ciclo"></ol>
       <div class="chips ciclo-chips" role="group" aria-label="Acrescentar etapa sugerida" data-etapas-sug></div>
-      <div class="etapa-nova">${campo('Outra etapa', `<input id="${pref}-en" list="${pref}-dl-et" placeholder="Ex.: Congelamento dos embriões" enterkeyhint="done">`)}<button type="button" class="btn btn-ghost" data-cx="etapa-add">${ICON.plus}Acrescentar</button></div>
+      <div class="etapa-nova">${campo('Outra etapa', `<input id="${pref}-en" list="${pref}-dl-et" placeholder="Ex.: Congelamento dos embriões" enterkeyhint="done">`)}<button type="button" class="btn btn-ghost" data-cx="etapa-add">Acrescentar</button></div>
       <datalist id="${pref}-dl-et">${todasEtapas().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <div class="actions"><button type="button" class="btn btn-quiet" data-cx="etapas-salvar">Salvar estas etapas como padrão</button><button type="button" class="btn btn-quiet" data-cx="etapas-modelo" hidden>Voltar ao padrão do tratamento</button></div>
       ${acoes}
@@ -1669,7 +1698,7 @@
           <label class="check"><input type="checkbox" data-et="${i}" ${e.ativa !== false ? 'checked' : ''}><span class="etapa-ic">${PDF.iconeSVG(PDF.iconeDe(e.texto))}</span><span class="etapa-txt">${esc(e.texto)}</span></label>
           <span class="orc-btns"><button type="button" class="icon-btn" data-cx="etapa-up" data-i="${i}" aria-label="Subir ${esc(e.texto)}" ${i === 0 ? 'disabled' : ''}>${subir}</button>${e.extra ? del('etapa-del', i, `Remover ${e.texto}`) : ''}</span></li>`).join('')
         : `<li class="muted small">O modelo do livreto não tem etapas. Acrescente abaixo.</li>`;
-      sug.innerHTML = ETAPAS_EXTRAS.filter(t => !lst.some(e => e.ativa !== false && norm(e.texto) === norm(t))).map(t => `<button type="button" class="chip var-chip" data-eadd="${esc(t)}">${ICON.plus.replace('<svg', '<svg width="14" height="14"')}${esc(t)}</button>`).join('');
+      sug.innerHTML = ETAPAS_EXTRAS.filter(t => !lst.some(e => e.ativa !== false && norm(e.texto) === norm(t))).map(t => `<button type="button" class="chip var-chip" data-eadd="${esc(t)}">${esc(t)}</button>`).join('');
       drawPrev(); if (foco != null) le.querySelector(`[data-et="${foco}"]`)?.focus();
     };
     const addEtapa = texto => {
@@ -1849,7 +1878,7 @@
     abrirDialogo({
       titulo: 'Salvar como protocolo padrão',
       corpo: `<form id="sp-f" class="stack" novalidate>${campo('Nome do protocolo', `<input id="sp-nome" autofocus value="${esc(ci.protocolo || '')}" placeholder="Ex.: FIV antagonista — 225 UI">`)}
-        <p class="small muted">${conteudo.meds.length} ${conteudo.meds.length === 1 ? 'medicação' : 'medicações'}, ${conteudo.controles.length} ${conteudo.controles.length === 1 ? 'controle' : 'controles'}${conteudo.procedimento.dia ? ` e o procedimento no dia ${conteudo.procedimento.dia}` : ''}, tudo contado a partir do Dia 01. Na próxima paciente, use “Usar protocolo padrão” e informe só a data.</p></form>`,
+        <p class="small muted">${conteudo.meds.length} ${conteudo.meds.length === 1 ? 'medicação' : 'medicações'}, ${conteudo.controles.length} ${conteudo.controles.length === 1 ? 'controle' : 'controles'}${conteudo.procedimento.dia ? ` e o procedimento no dia ${conteudo.procedimento.dia}` : ''}, tudo contado a partir do Dia 01. Na próxima paciente, use “Usar protocolo” e informe só a data.</p></form>`,
       rodape: `<button class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" data-ok>Salvar protocolo</button>`,
       aoAbrir: (d, fechar) => d.querySelector('[data-ok]').addEventListener('click', e => ocupado(e.currentTarget, async () => {
         const n = d.querySelector('#sp-nome'); if (!n.value.trim()) { erroCampo(n, 'Dê um nome ao protocolo.'); n.focus(); return; }
@@ -1920,7 +1949,7 @@
       ${ta('Etapas do ciclo (uma por linha; o ícone é escolhido pelo texto). Valem quando o tratamento não tem um padrão em Modelos → Etapas do livreto', 'etapas', 6)}
       <h3 class="ciclo-tit">Cuidados durante o tratamento</h3>
       <ol class="ciclo-lista" data-lista="lvc"></ol>
-      <div class="actions"><button type="button" class="btn btn-ghost" data-lvx="add">${ICON.plus}Adicionar cuidado</button></div>
+      <div class="actions"><button type="button" class="btn btn-add" data-lvx="add">Adicionar cuidado</button></div>
       <h3 class="ciclo-tit">Medicações a suspender antes da sedação</h3>
       ${ta('Tabela (em branco se o tratamento não tem sedação)', 'suspensao', 8)}
       <p class="small muted">“## Grupo · indicação · motivo” abre um grupo · “Medicação | prazo” vira uma linha · “* texto” é nota.</p>
@@ -2270,7 +2299,7 @@
     const clinicaPadrao = (paciente.clinicas || []).find(id => clinicaPorId(id)) || (S.clinicas.find(c => c.ativa !== false) || {}).id || '';
     abrirDialogo({
       titulo: `Novo documento · ${paciente.nome}`, largo: true,
-      corpo: `<div id="nd-tipos" class="actions doc-tipos" ${tipo ? 'hidden' : ''}>${TIPOS_DOC.map(([t, rot]) => `<button type="button" class="btn btn-ghost" data-nd="${t}">${ICON.plus}${rot}</button>`).join('')}</div><div id="nd-editor"></div>`,
+      corpo: `<div id="nd-tipos" class="doc-tipos" ${tipo ? 'hidden' : ''}>${TIPOS_DOC.map(([t, rot]) => `<button type="button" class="doc-tipo" data-nd="${t}" title="${esc(rot)}">${ICONE_TIPO[t]}<span>${esc(DOC_CURTO[t])}</span></button>`).join('')}</div><div id="nd-editor"></div>`,
       aoAbrir: (d, fechar) => {
         const abrir = async t => {
           d.querySelector('#nd-tipos').hidden = true;
@@ -2370,7 +2399,7 @@
     main.innerHTML = `
       ${cabecalhoConsulta(`<span class="chip ok">${ICON.check.replace('<svg', '<svg width="14" height="14"')}Finalizada${C.finalizada_em ? ` em ${fmtData(C.finalizada_em)} ${fmtHora(C.finalizada_em)}` : ''}</span>`)}
       <div class="actions" style="margin-bottom:16px">
-        <button class="btn btn-primary" data-x="novo-doc">${ICON.plus}Emitir documento</button>
+        <button class="btn btn-primary" data-x="novo-doc">Emitir documento</button>
         <button class="btn btn-ghost" data-x="pdf-reg">${ICON.doc}Registro da consulta (PDF)</button>
         ${cicloTemConteudo(C.registro.ciclo_tratamento) ? `<button class="btn btn-ghost" data-x="pdf-livreto">${ICON.guide}Livreto do ciclo (PDF)</button>` : ''}
       </div>
@@ -2516,7 +2545,7 @@
     abrirDialogo({
       titulo: `Padrões · ${rot || nomeCampo(campoK)}`,
       corpo: `<div class="stack"><ul class="list" id="pd-l"></ul>
-        <details class="pd-novo" ${padroesDo(campoK).length ? '' : 'open'}><summary class="btn btn-ghost">${ICON.plus}Salvar novo padrão</summary>
+        <details class="pd-novo" ${padroesDo(campoK).length ? '' : 'open'}><summary class="btn btn-ghost">Salvar novo padrão</summary>
           <form id="pd-f" class="stack" style="margin-top:12px" novalidate>
             ${campo('Nome do padrão', `<input id="pd-nome" placeholder="Ex.: Exame normal">`)}
             ${campo('Texto', `<textarea id="pd-texto" rows="5">${esc(ta.value)}</textarea>`)}
@@ -2789,14 +2818,14 @@
     const lst = modelosDo(filtroModelo);
     let corpo;
     if (!lst.length) {
-      corpo = `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nada em “${esc(nomeT)}” ainda</h3><p>${{ prescricao: 'Selecione medicamentos do seu banco, ajuste a posologia e salve com um nome. Depois, na receita de qualquer paciente, é só tocar em “Usar receita padrão”.', exames: 'Monte pacotes de exames (ex.: rotina anual, investigação de infertilidade) com a indicação clínica.', atestado: 'Atestados com campos automáticos: nome, CPF, data e hora entram sozinhos; os dias de afastamento são perguntados.', texto: 'Textos padrão para qualquer campo da consulta — exame físico normal, exame ginecológico, conduta… Marque como automático para já vir preenchido.', orientacao: 'Folhetos de orientação por protocolo (inseminação, punção, transferência…), com datas calculadas sozinhas a partir do dia do procedimento.', orcamento: 'Orçamentos prontos com honorários, procedimentos e medicações: escolha, ajuste os valores e gere o PDF para a paciente.', ciclo: 'Os ciclos que você usa na maioria das pacientes: medicações, doses, ultrassons, exames, reta final e procedimento, tudo contado a partir do Dia 01. Na consulta de fertilidade, toque em “Usar protocolo padrão” e informe só a data do Dia 01.', etapas: 'As etapas que saem desenhadas no livreto (“As etapas do seu ciclo”), uma por linha. Na consulta de fertilidade, toque no padrão em “Etapas no livreto” e ajuste o que for diferente para a paciente.', livreto: 'O livreto do ciclo para a paciente: capa, etapas, cuidados, calendário de medicações com as datas do ciclo, reta final, jejum e orientações para o dia. Os textos ficam aqui; as medicações e datas vêm da consulta de fertilidade.' }[filtroModelo]}</p>
-        <div class="actions" style="justify-content:center"><button class="btn btn-primary" data-x="novo">${ICON.plus}Criar modelo</button><button class="btn btn-ghost" data-x="basicos">Restaurar sugestões</button></div></div>`;
+      corpo = `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nada em “${esc(nomeT)}” ainda</h3><p>${{ prescricao: 'Selecione medicamentos do seu banco, ajuste a posologia e salve com um nome. Depois, na receita de qualquer paciente, é só tocar em “Usar receita padrão”.', exames: 'Monte pacotes de exames (ex.: rotina anual, investigação de infertilidade) com a indicação clínica.', atestado: 'Atestados com campos automáticos: nome, CPF, data e hora entram sozinhos; os dias de afastamento são perguntados.', texto: 'Textos padrão para qualquer campo da consulta — exame físico normal, exame ginecológico, conduta… Marque como automático para já vir preenchido.', orientacao: 'Folhetos de orientação por protocolo (inseminação, punção, transferência…), com datas calculadas sozinhas a partir do dia do procedimento.', orcamento: 'Orçamentos prontos com honorários, procedimentos e medicações: escolha, ajuste os valores e gere o PDF para a paciente.', ciclo: 'Os ciclos que você usa na maioria das pacientes: medicações, doses, ultrassons, exames, reta final e procedimento, tudo contado a partir do Dia 01. Na consulta de fertilidade, toque em “Usar protocolo” e informe só a data do Dia 01.', etapas: 'As etapas que saem desenhadas no livreto (“As etapas do seu ciclo”), uma por linha. Na consulta de fertilidade, toque no padrão em “Etapas no livreto” e ajuste o que for diferente para a paciente.', livreto: 'O livreto do ciclo para a paciente: capa, etapas, cuidados, calendário de medicações com as datas do ciclo, reta final, jejum e orientações para o dia. Os textos ficam aqui; as medicações e datas vêm da consulta de fertilidade.' }[filtroModelo]}</p>
+        <div class="actions" style="justify-content:center"><button class="btn btn-primary" data-x="novo">Criar modelo</button><button class="btn btn-ghost" data-x="basicos">Restaurar sugestões</button></div></div>`;
     } else if (filtroModelo === 'texto') {
       const grupos = {}; lst.forEach(m => { const k = campoDoPadrao((m.conteudo || {}).campo) || 'outros'; (grupos[k] = grupos[k] || []).push(m); });
       corpo = CAMPOS.filter(([k]) => grupos[k]).map(([k, t]) => `<h2 class="rule">${esc(t)}</h2><ul class="list">${grupos[k].map(linhaModelo).join('')}</ul>`).join('');
     } else corpo = `<ul class="list">${lst.map(linhaModelo).join('')}</ul>`;
     main.innerHTML = `
-      <div class="page-head"><div><h1>Modelos</h1><p class="muted small">Tudo o que você escreve sempre igual, pronto para aplicar e editar na consulta. Os itens “Sugerido” são pontos de partida: abra, ajuste e salve para virar o seu padrão.</p></div><div class="actions"><button class="btn btn-ghost" data-x="basicos">Restaurar sugestões</button><button class="btn btn-primary" data-x="novo">${ICON.plus}Novo modelo</button></div></div>
+      <div class="page-head"><div><h1>Modelos</h1><p class="muted small">Tudo o que você escreve sempre igual, pronto para aplicar e editar na consulta. Os itens “Sugerido” são pontos de partida: abra, ajuste e salve para virar o seu padrão.</p></div><div class="actions"><button class="btn btn-ghost" data-x="basicos">Restaurar sugestões</button><button class="btn btn-primary" data-x="novo">Novo modelo</button></div></div>
       ${abasModelos()}
       ${corpo}`;
     $$('[data-tm]', main).forEach(b => b.addEventListener('click', () => { filtroModelo = b.dataset.tm; viewModelos(main); }));
@@ -2807,14 +2836,14 @@
   const abasModelos = () => `<div class="filter-chips" role="group" aria-label="Tipo de modelo" style="margin-bottom:16px">${TIPOS_MODELO.map(([k, t]) => `<button type="button" data-tm="${k}" aria-pressed="${k === filtroModelo}">${t} <span class="muted">(${contaTipo(k)})</span></button>`).join('')}</div>`;
   function viewMedicamentos(main) {
     main.innerHTML = `
-      <div class="page-head"><div><h1>Modelos</h1><p class="muted small">Seu banco de medicamentos: cadastre os que você usa. Na receita, um toque adiciona o medicamento já com apresentação, quantidade e posologia — e você edita ali mesmo.</p></div><div class="actions"><button class="btn btn-ghost" data-x="basicos-med">Restaurar sugestões</button><button class="btn btn-primary" data-x="novo-med">${ICON.plus}Novo medicamento</button></div></div>
+      <div class="page-head"><div><h1>Modelos</h1><p class="muted small">Seu banco de medicamentos: cadastre os que você usa. Na receita, um toque adiciona o medicamento já com apresentação, quantidade e posologia — e você edita ali mesmo.</p></div><div class="actions"><button class="btn btn-ghost" data-x="basicos-med">Restaurar sugestões</button><button class="btn btn-primary" data-x="novo-med">Novo medicamento</button></div></div>
       ${abasModelos()}
       <div class="search" style="margin-bottom:12px"><label class="sr-only" for="med-busca">Buscar medicamento</label>${ICON.search}<input id="med-busca" type="search" placeholder="Buscar medicamento" autocomplete="off"></div>
       <div id="med-lista"></div>`;
     const lista = $('#med-lista', main), busca = $('#med-busca', main);
     const draw = () => {
       const q = norm(busca.value).trim(); const m = S.favoritos.filter(f => !q || norm(f.nome + ' ' + f.apresentacao).includes(q)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-      lista.innerHTML = !S.favoritos.length ? `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhum medicamento cadastrado</h3><p>Cadastre os medicamentos que você prescreve com frequência, com a posologia que costuma usar.</p><button class="btn btn-primary" data-x="novo-med">${ICON.plus}Cadastrar medicamento</button></div>`
+      lista.innerHTML = !S.favoritos.length ? `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhum medicamento cadastrado</h3><p>Cadastre os medicamentos que você prescreve com frequência, com a posologia que costuma usar.</p><button class="btn btn-primary" data-x="novo-med">Cadastrar medicamento</button></div>`
         : m.length ? `<ul class="list">${m.map(f => `<li><button type="button" class="row" data-medid="${esc(f.id)}"><span class="avatar" aria-hidden="true">${ICON.doc.replace('<svg', '<svg width="22" height="22"')}</span><span class="grow"><span class="title">${esc(f.nome)} <span class="muted">${esc(f.apresentacao)}</span></span><span class="meta"><span>${esc(f.via)}</span>${f.quantidade ? `<span>${esc(f.quantidade)}</span>` : ''}${f.antimicrobiano ? '<span class="chip copper">Antimicrobiano</span>' : ''}${f.controlado ? '<span class="chip danger">Controle especial</span>' : ''}</span>${f.posologia ? `<span class="small muted wrap-any">${esc(f.posologia)}</span>` : ''}</span>${ICON.chev.replace('<svg', '<svg class="chev"')}</button></li>`).join('')}</ul>` : `<p class="muted small">Nenhum medicamento encontrado.</p>`;
       $$('[data-medid]', lista).forEach(b => b.addEventListener('click', () => dialogoMedicamento(S.favoritos.find(f => f.id === b.dataset.medid), () => viewModelos(main))));
       $$('[data-x="novo-med"]', lista).forEach(b => b.addEventListener('click', () => dialogoMedicamento(null, () => viewModelos(main))));
@@ -2844,8 +2873,8 @@
     const nomeT = { prescricao: 'receita padrão', exames: 'pacote de exames', atestado: 'atestado', texto: 'texto padrão', orientacao: 'folheto de orientação', orcamento: 'orçamento', livreto: 'livreto do ciclo', ciclo: 'protocolo do ciclo', etapas: 'etapas do livreto' }[M.tipo];
     const VARS = ['paciente', 'cpf', 'data', 'hora', 'dias', 'idade', 'clinica'];
     let corpo = `<form id="md-f" class="stack" novalidate>${campo('Nome do modelo *', `<input id="md-nome" value="${esc(M.nome)}" placeholder="${{ prescricao: 'Ex.: Candidíase vulvovaginal', exames: 'Ex.: Rotina ginecológica anual', atestado: 'Ex.: Afastamento', texto: 'Ex.: Exame ginecológico normal', orientacao: 'Ex.: Inseminação intrauterina', orcamento: 'Ex.: Inseminação intrauterina', livreto: 'Ex.: Livreto — FIV na Clínica Vida', ciclo: 'Ex.: FIV antagonista — 225 UI' }[M.tipo]}">`)}`;
-    if (M.tipo === 'prescricao') corpo += `${medsPainelHTML('mdp')}<p class="label">Medicamentos desta receita padrão</p><ol class="rx-list" id="md-rx"></ol><div class="actions"><button type="button" class="btn btn-ghost" data-m="rx-add">${ICON.plus}Adicionar medicamento</button></div>${campo('Orientações', `<textarea id="md-or" rows="4">${esc(c.orientacoes)}</textarea>`)}`;
-    if (M.tipo === 'exames') corpo += `<p class="label">Exames</p><ul class="ex-list" id="md-ex"></ul><div class="actions"><button type="button" class="btn btn-ghost" data-m="ex-add">${ICON.plus}Adicionar exame</button></div>${campo('Indicação clínica', `<textarea id="md-ind" rows="2">${esc(c.indicacao)}</textarea>`)}`;
+    if (M.tipo === 'prescricao') corpo += `${medsPainelHTML('mdp')}<p class="label">Medicamentos desta receita padrão</p><ol class="rx-list" id="md-rx"></ol><div class="actions"><button type="button" class="btn btn-add" data-m="rx-add">Adicionar medicamento</button></div>${campo('Orientações', `<textarea id="md-or" rows="4">${esc(c.orientacoes)}</textarea>`)}`;
+    if (M.tipo === 'exames') corpo += `<p class="label">Exames</p><ul class="ex-list" id="md-ex"></ul><div class="actions"><button type="button" class="btn btn-add" data-m="ex-add">Adicionar exame</button></div>${campo('Indicação clínica', `<textarea id="md-ind" rows="2">${esc(c.indicacao)}</textarea>`)}`;
     if (M.tipo === 'atestado') corpo += `${campo('Título do documento', `<input id="md-tit" value="${esc(c.titulo)}">`)}${campo('Texto', `<textarea id="md-tx" rows="7">${esc(c.texto)}</textarea>`)}<div><p class="label" style="margin-bottom:6px">Inserir campo automático</p><div class="chips">${VARS.map(v => `<button type="button" class="chip var-chip" data-var-ins="{${v}}">{${v}}</button>`).join('')}</div><p class="small muted" style="margin-top:8px">Nome, CPF, data, hora, idade e clínica entram sozinhos. {dias} e qualquer outro campo entre chaves (ex.: {acompanhante}) são perguntados na hora de usar.</p></div>`;
     if (M.tipo === 'texto') corpo += `${campo('Campo da consulta', `<select id="md-campo">${CAMPOS.map(([k, t]) => `<option value="${k}" ${k === campoDoPadrao(c.campo) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`)}${campo('Texto padrão', `<textarea id="md-tx" rows="7">${esc(c.texto)}</textarea>`)}<label class="check"><input type="checkbox" id="md-auto" ${c.auto ? 'checked' : ''}> Já preencher este campo em toda nova consulta</label>`;
     if (M.tipo === 'orientacao') corpo += folhetoCamposHTML('mdf', c, { modelo: true });
@@ -3016,11 +3045,11 @@
     main.innerHTML = `
       <a class="back" href="#clinicas">${ICON.back}Clínicas</a>
       <div class="page-head"><div><h1>Tabela de valores</h1><p class="muted small">Quanto você recebe em cada clínica, por serviço e por plano. Na consulta, ao escolher o plano e o serviço, o valor entra sozinho — e dá para ajustar caso a caso.</p></div>
-        <div class="actions"><a class="btn btn-ghost" href="#producao">${ICON.cash}Produção</a><button class="btn btn-primary" data-x="novo">${ICON.plus}Novo valor</button></div></div>
+        <div class="actions"><a class="btn btn-ghost" href="#producao">${ICON.cash}Produção</a><button class="btn btn-primary" data-x="novo">Novo valor</button></div></div>
       <div class="filter-chips" role="group" aria-label="Clínica" style="margin-bottom:16px">${S.clinicas.map(c => `<button type="button" data-cv="${esc(c.id)}" aria-pressed="${c.id === clinicaValores}">${esc(c.nome)} <span class="muted">(${valoresDa(c.id).length})</span></button>`).join('')}</div>
       ${grupos.length ? grupos.map(([sv, itens]) => `<h2 class="rule">${esc(sv)}</h2><ul class="list">${itens.map(v => `<li><button type="button" class="row" data-vid="${esc(v.id)}"><span class="avatar" aria-hidden="true">${ICON.cash.replace('<svg', '<svg width="22" height="22"')}</span><span class="grow"><span class="title">${esc(v.plano)}</span><span class="small muted">${esc(sv)} · ${esc(cl.nome)}</span></span><b class="valor">${PDF.brl(v.valor)}</b>${ICON.chev.replace('<svg', '<svg class="chev"')}</button></li>`).join('')}</ul>`).join('')
         : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhum valor em ${esc(cl.nome)}</h3><p>Cadastre o que você recebe por serviço e plano — por exemplo: “Coleta de preventivo” pelo plano X, “Consulta + preventivo”, “Consulta + acompanhamento”…</p>
-          <div class="actions" style="justify-content:center"><button class="btn btn-primary" data-x="novo">${ICON.plus}Cadastrar valor</button>${outras.length ? `<button class="btn btn-ghost" data-x="copiar">Copiar de outra clínica</button>` : ''}</div></div>`}
+          <div class="actions" style="justify-content:center"><button class="btn btn-primary" data-x="novo">Cadastrar valor</button>${outras.length ? `<button class="btn btn-ghost" data-x="copiar">Copiar de outra clínica</button>` : ''}</div></div>`}
       ${grupos.length && outras.length ? `<p style="margin-top:16px"><button class="btn btn-quiet" data-x="copiar" style="padding-left:0">Copiar valores de outra clínica</button></p>` : ''}`;
     const recarregar = () => viewValores(main);
     $$('[data-cv]', main).forEach(b => b.addEventListener('click', () => { clinicaValores = b.dataset.cv; recarregar(); }));
@@ -3162,9 +3191,9 @@
     S.clinicas = await DB.clinicas.list();
     const ps = await pacientes(true);
     main.innerHTML = `
-      <div class="page-head"><div><h1>Clínicas</h1><p class="muted small">O nome, o endereço e o telefone da clínica saem no cabeçalho e no rodapé dos documentos.</p></div><div class="actions"><a class="btn btn-ghost" href="#valores">${ICON.cash}Tabela de valores</a><a class="btn btn-ghost" href="#producao">Produção</a><button class="btn btn-primary" data-x="nova">${ICON.plus}Nova clínica</button></div></div>
+      <div class="page-head"><div><h1>Clínicas</h1><p class="muted small">O nome, o endereço e o telefone da clínica saem no cabeçalho e no rodapé dos documentos.</p></div><div class="actions"><a class="btn btn-ghost" href="#valores">${ICON.cash}Tabela de valores</a><a class="btn btn-ghost" href="#producao">Produção</a><button class="btn btn-primary" data-x="nova">Nova clínica</button></div></div>
       ${S.clinicas.length ? `<ul class="list">${S.clinicas.map(c => { const n = ps.filter(p => p.clinicas.includes(c.id)).length; return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="avatar" aria-hidden="true">${ICON.clinic.replace('<svg', '<svg width="22" height="22"')}</span><span class="grow"><span class="title">${esc(c.nome)} ${c.ativa === false ? '<span class="chip">Inativa</span>' : ''}</span><span class="meta"><span>${esc([c.endereco, c.bairro, [c.cidade, c.uf].filter(Boolean).join('/')].filter(Boolean).join(', ') || 'Endereço não informado')}</span>${c.telefone ? `<span>${esc(c.telefone)}</span>` : ''}<span>${n} ${n === 1 ? 'paciente' : 'pacientes'}</span></span></span>${ICON.chev.replace('<svg', '<svg class="chev"')}</button></li>`; }).join('')}</ul>`
-        : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma clínica cadastrada</h3><p>Cadastre cada local onde você atende. Uma mesma paciente pode ser vinculada a várias clínicas.</p><button class="btn btn-primary" data-x="nova2">${ICON.plus}Cadastrar clínica</button></div>`}`;
+        : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma clínica cadastrada</h3><p>Cadastre cada local onde você atende. Uma mesma paciente pode ser vinculada a várias clínicas.</p><button class="btn btn-primary" data-x="nova2">Cadastrar clínica</button></div>`}`;
     const abrir = c => dialogoClinica(c, () => viewClinicas(main));
     $$('[data-x^="nova"]', main).forEach(b => b.addEventListener('click', () => abrir(null)));
     $$('[data-id]', main).forEach(b => b.addEventListener('click', () => abrir(S.clinicas.find(c => c.id === b.dataset.id))));
