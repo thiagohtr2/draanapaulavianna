@@ -288,6 +288,35 @@ details.sec > .body { padding: 0 var(--s5) var(--s5); }
 .adendo { border-left: 3px solid var(--copper); padding: var(--s2) var(--s4); background: #FFFAF5; border-radius: 0 var(--r-sm) var(--r-sm) 0; }
 .adendo + .adendo { margin-top: var(--s2); }
 
+/* consulta: anotações anteriores da mesma área (acima do campo no celular, ao lado na tela larga) */
+.anot-layout { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); margin-top: var(--s3); align-items: start; }
+.anot-layout > * { min-width: 0; }
+@media (min-width: 1200px) {
+  .anot-layout.com-ant { grid-template-columns: minmax(0, 1fr) minmax(280px, 40%); }
+  .anot-layout.com-ant > .anot-ant { grid-column: 2; grid-row: 1; }
+  .anot-layout.com-ant > .anot-campo { grid-column: 1; grid-row: 1; }
+}
+details.ant { border: 1px solid var(--line); border-radius: var(--r-md); background: #FFFCFC; }
+details.ant > summary { list-style: none; display: flex; align-items: center; gap: var(--s2); min-height: 52px; padding: var(--s2) var(--s4); cursor: pointer; border-radius: var(--r-md); }
+details.ant > summary::-webkit-details-marker { display: none; }
+details.ant > summary .ant-tit { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+details.ant > summary .ant-tit b { font-weight: 500; color: var(--wine); }
+details.ant > summary .ant-qtd { color: var(--muted); font-size: var(--t-sm); }
+details.ant > summary .tog { width: 20px; height: 20px; color: var(--rose); transition: transform .2s; flex: none; }
+details.ant[open] > summary .tog { transform: rotate(180deg); }
+.ant-corpo { max-height: min(45vh, 380px); overflow: auto; overscroll-behavior: contain; padding: 0 var(--s4) var(--s4); border-radius: 0 0 var(--r-md) var(--r-md); }
+@media (min-width: 1200px) { .anot-layout.com-ant .ant-corpo { max-height: 340px; } }
+.ant-filtro { min-height: 44px; font-size: var(--t-sm); }
+.ant-lista { list-style: none; margin: 0; padding: 0; }
+.ant-item { padding-top: var(--s2); }
+.ant-item + .ant-item { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.ant-item:focus { outline: none; }
+.ant-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); font-size: var(--t-sm); color: var(--muted); }
+.ant-cab b { color: var(--ink); font-weight: 500; }
+.ant-texto { white-space: pre-wrap; font-size: var(--t-sm); line-height: 1.55; margin-top: var(--s1); }
+.ant-adendo { margin-top: var(--s2); }
+.ant-mais { margin-top: var(--s2); padding-left: 0; }
+
 /* diálogo */
 dialog { border: 0; padding: 0; border-radius: var(--r-lg); width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgba(42, 27, 33, .35); }
 dialog::backdrop { background: rgba(42, 27, 33, .45); }
