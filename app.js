@@ -303,7 +303,7 @@
   /* =====================================================================
      Estrutura logada
      ===================================================================== */
-  const NAV = [['inicio', 'Início', 'home'], ['pacientes', 'Pacientes', 'users'], ['modelos', 'Modelos', 'layers'], ['clinicas', 'Clínicas', 'clinic'], ['perfil', 'Perfil', 'user']];
+  const NAV = [['inicio', 'Início', 'home'], ['pacientes', 'Pacientes', 'users'], ['modelos', 'Modelos', 'layers'], ['clinicas', 'Clínicas', 'clinic'], ['financeiro', 'Financeiro', 'cash'], ['perfil', 'Perfil', 'user']];
   function moldura() {
     const demo = DB.modo === 'demo';
     document.getElementById('root').innerHTML = `
@@ -354,8 +354,8 @@
       else if (h.startsWith('consulta-')) { sec = 'pacientes'; await viewConsulta(main, h.slice(9)); }
       else if (h.startsWith('acompanhamento-')) { sec = 'pacientes'; await viewAcompanhamento(main, h.slice(15)); }
       else if (h === 'clinicas') { sec = 'clinicas'; await viewClinicas(main); }
-      else if (h === 'valores') { sec = 'clinicas'; await viewValores(main); }
-      else if (h === 'producao') { sec = 'inicio'; await viewProducao(main); }
+      else if (h === 'valores') { sec = 'financeiro'; await viewValores(main); }
+      else if (h === 'producao' || h === 'financeiro') { sec = 'financeiro'; await viewProducao(main); }
       else if (h === 'modelos') { sec = 'modelos'; await viewModelos(main); }
       else if (h === 'perfil') { sec = 'perfil'; await viewPerfil(main); }
       else if (h === 'main') return;
@@ -380,8 +380,7 @@
     const hojeN = cs.filter(c => new Date(c.data) >= hoje()).length;
     const iniMes = new Date(); iniMes.setDate(1); iniMes.setHours(0, 0, 0, 0);
     const csMes = await DB.consultas.list({ desde: iniMes.toISOString() }).catch(() => []);
-    const prodMes = csMes.filter(c => new Date(c.data) >= iniMes).reduce((a, c) => a + (Number(c.valor) || 0), 0);
-    const prodHoje = csMes.filter(c => new Date(c.data) >= hoje()).reduce((a, c) => a + (Number(c.valor) || 0), 0);
+    const mesN = csMes.filter(c => new Date(c.data) >= iniMes).length;
     const ult = cs.filter(c => c.status === 'finalizada').slice(0, 6);
     const rotP = {}; ps.forEach(p => Object.assign(rotP, rotulosConsultas(p.consultas)));
     const linha = (c, emAndamento) => { const cl = clinicaPorId(c.clinica_id); const rt = rotP[c.id] || rotulosConsultas([c])[c.id]; return `<li><a class="row row-cons" href="#consulta-${esc(c.id)}"><span class="avatar" aria-hidden="true">${esc(iniciais(nomeP(c.paciente_id)))}</span><span class="grow"><span class="title">${esc(nomeP(c.paciente_id))}</span><span class="row-tags">${seloArea(rt.area, rt.rotulo)}${c.status === 'rascunho' && !emAndamento ? '<span class="chip warn">Em andamento</span>' : ''}</span><span class="meta"><span>${fmtData(c.data)} · ${fmtHora(c.data)}</span>${cl ? `<span>${esc(cl.nome)}</span>` : ''}</span></span>${ICON.chev.replace('<svg', '<svg class="chev"')}</a></li>`; };
@@ -400,8 +399,8 @@
         <img src="${A['logo-symbol']}" alt="">
       </section>
       <div class="stats stats-inicio" role="list">
-        <a class="stat stat-link stat-dest" role="listitem" href="#producao"><span class="stat-ic" aria-hidden="true">${ICON.cash}</span><span class="stat-txt"><span>A receber no mês</span><b>${PDF.brl(prodMes)}</b>${prodHoje ? `<small>hoje ${PDF.brl(prodHoje)}</small>` : ''}</span>${ICON.chev.replace('<svg', '<svg class="chev"')}</a>
-        <div class="stat" role="listitem"><span class="stat-ic" aria-hidden="true">${ICON_CAL}</span><span class="stat-txt"><span>Consultas hoje</span><b>${hojeN}</b></span></div>
+        <div class="stat stat-dest" role="listitem"><span class="stat-ic" aria-hidden="true">${ICON_CAL}</span><span class="stat-txt"><span>Consultas hoje</span><b>${hojeN}</b><small>${mesN} ${mesN === 1 ? 'consulta' : 'consultas'} neste mês</small></span></div>
+        <div class="stat" role="listitem"><span class="stat-ic" aria-hidden="true">${ICON.doc}</span><span class="stat-txt"><span>Em andamento</span><b>${rasc.length}</b></span></div>
         <div class="stat" role="listitem"><span class="stat-ic" aria-hidden="true">${ICON.users}</span><span class="stat-txt"><span>Pacientes</span><b>${ps.length}</b></span></div>
       </div>
       ${!S.clinicas.length ? `<div class="alert info" style="margin-top:1rem">${ICON.alert}<p>Comece cadastrando as clínicas onde você atende — o nome delas sai no receituário. <a href="#clinicas">Cadastrar clínica</a></p></div>` : ''}
@@ -791,6 +790,7 @@
             <p class="label" style="margin:16px 0 8px">Emitir documento</p>
             <div class="doc-tipos">${TIPOS_DOC.map(([t, rot]) => `<button type="button" class="doc-tipo" data-x="doc-novo" data-tipo="${t}" title="${esc(rot)}" ${t === 'livreto' && !fert ? 'hidden' : ''}>${ICONE_TIPO[t]}<span>${esc(DOC_CURTO[t])}</span></button>`).join('')}</div>
             <div id="doc-editor"></div>`)}
+          <section class="card acomp-card acomp-consulta" id="acomp-consulta" hidden aria-labelledby="acomp-card-tit"></section>
           <div class="bottombar">
             <button type="button" class="btn btn-ghost" data-x="ir-docs">${ICON.doc}Documentos</button>
             <button type="button" class="btn btn-primary" data-x="finalizar">${ICON.check}<span>Finalizar<span class="so-largo"> consulta</span></span></button>
@@ -946,6 +946,7 @@
     s.hidden = !fert; $$('[data-step="s-ciclo"], [data-x="doc-novo"][data-tipo="livreto"]').forEach(a => { a.hidden = !fert; });
     if (fert && !$('#ciclo-corpo .ciclo')) { if (!C.registro.ciclo_tratamento) C.registro.ciclo_tratamento = cicloVazio(); s.open = true; desenharCicloConsulta(); }
     let n = 0; SECOES.forEach(([id]) => { const d = document.getElementById(id); if (d && !d.hidden) d.querySelector('.num').textContent = ++n; });
+    const ac = $('#acomp-consulta'); if (ac) { if (fert) ac.hidden = true; else if (CP) desenharCardAcomp(ac, CP, [], { consulta: C }); }
   }
   function desenharCicloConsulta() {
     const box = $('#ciclo-corpo'); if (!box) return;
@@ -1049,16 +1050,16 @@
     const etapas = (Array.isArray(ci.etapas) ? ci.etapas.filter(e => e && e.ativa !== false).map(e => e.texto) : etapasDoModelo(ci).map(e => e.texto)).map(t => String(t || '').trim()).filter(Boolean);
     return {
       nome: primeiroNome(pac), medica: nomeMedica(), rotulo_proc: rotuloProc(ci.protocolo), clinica_id: clinicaId || '', clinica: cl.nome || '',
-      etapas: etapas.map(texto => ({ texto, icone: PDF.iconeDe(texto) })),
-      cuidados: (Array.isArray(T.cuidados) ? T.cuidados : []).filter(c => c && String(c.titulo || '').trim()).map(c => ({ titulo: c.titulo, texto: c.texto || '', icone: PDF.ICONES_LIVRETO.includes(c.icone) ? c.icone : PDF.iconeDe(c.titulo) })),
-      contatos: { clinica_tel: k.clinica_tel || cl.telefone || '', clinica_horario: k.clinica_horario || '', whatsapp: k.whatsapp || '', whatsapp_horario: k.whatsapp_horario || '', emergencia_tel: k.emergencia_tel || '', emergencia_horario: k.emergencia_horario || '', email: k.email_exames || cl.email || '', obs: k.obs || '' }
+      etapas: ehGeral(ci) ? [] : etapas.map(texto => ({ texto, icone: PDF.iconeDe(texto) })),
+      cuidados: ehGeral(ci) ? [] : (Array.isArray(T.cuidados) ? T.cuidados : []).filter(c => c && String(c.titulo || '').trim()).map(c => ({ titulo: c.titulo, texto: c.texto || '', icone: PDF.ICONES_LIVRETO.includes(c.icone) ? c.icone : PDF.iconeDe(c.titulo) })),
+      contatos: { clinica_tel: k.clinica_tel || cl.telefone || '', clinica_horario: k.clinica_horario || '', whatsapp: k.whatsapp || '', whatsapp_horario: k.whatsapp_horario || '', emergencia_tel: k.emergencia_tel || '', emergencia_horario: k.emergencia_horario || '', email: k.email_exames || cl.email || '', obs: ehGeral(ci) ? '' : k.obs || '' }
     };
   }
   // cria (ou atualiza) o acompanhamento; com "ciclo", ele passa a ser o plano que a paciente vê
-  async function publicarAcomp(pac, { consultaId = null, clinicaId = '', ciclo = null } = {}) {
+  async function publicarAcomp(pac, { consultaId = null, clinicaId = '', ciclo = null, geral = false } = {}) {
     const plano = ciclo && cicloTemConteudo(ciclo) ? copiaCiclo(ciclo) : null;
     const a = await DB.acompanhamentos.daPaciente(pac.id);
-    const base = plano || (a && a.plano && a.plano.protocolo ? a.plano : cicloVazio());
+    const base = plano || (a && a.plano && (a.plano.protocolo || ehGeral(a.plano)) ? a.plano : geral ? planoGeral() : cicloVazio());
     const cl = clinicaId || (a && (a.info || {}).clinica_id) || (pac.clinicas || [])[0] || '';
     const info = infoAcomp(pac, base, cl);
     if (!a) return DB.acompanhamentos.criar({ paciente_id: pac.id, consulta_id: consultaId, plano: base, info }, nomeLink(pac.nome_social || pac.nome));
@@ -1066,7 +1067,9 @@
   }
   async function criarAcompDaFicha(p) {
     const c = await cicloMaisRecente(p.id);
-    return publicarAcomp(p, c ? { consultaId: c.id, clinicaId: c.clinica_id, ciclo: c.registro.ciclo_tratamento } : {});
+    if (c) return publicarAcomp(p, { consultaId: c.id, clinicaId: c.clinica_id, ciclo: c.registro.ciclo_tratamento });
+    const fert = (await DB.consultas.list({ pacienteId: p.id }).catch(() => [])).some(ehFertilidade);
+    return publicarAcomp(p, { geral: !fert });
   }
   const calDoAcomp = a => CAL.montar((a && a.plano) || {}, { rotuloProc: rotuloProc(((a && a.plano) || {}).protocolo) });
   function metaAcomp(cal, R, a) {
@@ -1095,26 +1098,29 @@
     if (!linhas.length) return '';
     return `<h2 class="rule">Acompanhamento online</h2><ul class="list">${linhas.map(({ a, p, cal, R }) => `<li><a class="row" href="#acompanhamento-${esc(p.id)}"><span class="avatar" aria-hidden="true">${esc(iniciais(p.nome))}</span><span class="grow"><span class="title">${esc(p.nome)}</span><span class="meta">${metaAcomp(cal, R, a).map(t => `<span>${esc(t)}</span>`).join('')}</span></span>${R.semMarcar ? `<span class="chip warn">${R.semMarcar} sem marcação</span>` : R.hojeTotal && R.hojeFeitas === R.hojeTotal ? '<span class="chip ok">Hoje completo</span>' : ''}${ICON.chev.replace('<svg', '<svg class="chev"')}</a></li>`).join('')}</ul>`;
   }
-  // ficha da paciente: cartão com o link (aparece para quem já tem acompanhamento ou consulta de fertilidade)
-  async function desenharCardAcomp(box, p, cs) {
+  // ficha da paciente e consulta fora da fertilidade: cartão com o link (qualquer paciente, se a médica quiser)
+  async function desenharCardAcomp(box, p, cs, { consulta = null } = {}) {
     if (!box) return;
     const a = await DB.acompanhamentos.daPaciente(p.id).catch(() => null);
     if (!box.isConnected) return;
-    if (!a && !cs.some(c => areaDe(c) === 'Fertilidade')) { box.hidden = true; return; }
     box.hidden = false;
     const semCpf = pinDe(p) ? '' : `<p class="small acomp-aviso">${ICON.alert}<span>Cadastre o CPF na ficha: ${esc(primeiroNome(p))} entra com os ${PIN_DIGITOS} primeiros números dele.</span></p>`;
     const cab = txt => `<div class="acomp-cab"><span class="etapa-ic" aria-hidden="true">${PDF.iconeSVG('calendario')}</span><div class="grow"><h2 id="acomp-card-tit">Acompanhamento online</h2>${txt}</div></div>`;
     if (!a) {
-      box.innerHTML = `${cab(`<p class="small muted">Uma página só de ${esc(primeiroNome(p))}, com o plano do ciclo e o calendário das medicações para ela marcar o que já usou. O link tem as iniciais dela e ela entra com os ${PIN_DIGITOS} primeiros números do CPF.</p>`)}${semCpf}
+      box.innerHTML = `${cab(`<p class="small muted">Opcional: uma página só de ${esc(primeiroNome(p))}, com o calendário das medicações do tratamento para ela marcar o que já usou. O link tem as iniciais dela e ela entra com os ${PIN_DIGITOS} primeiros números do CPF.</p>`)}${semCpf}
         <div class="actions"><button type="button" class="btn btn-primary" data-x="acomp-criar">Criar acompanhamento</button></div>`;
     } else {
       const cal = calDoAcomp(a); const R = CAL.resumo(cal, a.marcacoes);
       box.innerHTML = `${cab(`<p class="acomp-url"><a href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${esc(linkCurto(a))}</a>${a.ativo ? '' : ' <span class="chip warn">Link bloqueado</span>'}</p><p class="small muted">${metaAcomp(cal, R, a).map(esc).join(' · ')}${R.semMarcar ? ` · <b class="acomp-falta">${R.semMarcar} sem marcação</b>` : ''}</p>`)}${semCpf}
-        <div class="actions"><a class="btn btn-primary" href="#acompanhamento-${esc(p.id)}">${ICON.open}Abrir acompanhamento</a><button type="button" class="btn btn-ghost" data-x="acomp-copiar">Copiar link</button><button type="button" class="btn btn-ghost" data-x="acomp-whats">${ICON.share}Enviar por WhatsApp</button></div>`;
+        <div class="acoes-trio acomp-acoes"><a class="btn btn-primary" href="#acompanhamento-${esc(p.id)}">${ICON.open}Abrir acompanhamento</a><button type="button" class="btn btn-ghost" data-x="acomp-copiar">Copiar link</button><button type="button" class="btn btn-ghost" data-x="acomp-whats">${ICON.share}Enviar por WhatsApp</button></div>`;
     }
     box.onclick = async e => {
       const b = e.target.closest('[data-x]'); if (!b) return;
-      if (b.dataset.x === 'acomp-criar') await ocupado(b, async () => { await criarAcompDaFicha(p); location.hash = '#acompanhamento-' + p.id; }).catch(falha);
+      if (b.dataset.x === 'acomp-criar') await ocupado(b, async () => {
+        if (consulta) await publicarAcomp(p, { consultaId: consulta.id, clinicaId: consulta.clinica_id, geral: !ehFertilidade(consulta) });
+        else await criarAcompDaFicha(p);
+        location.hash = '#acompanhamento-' + p.id;
+      }).catch(falha);
       else if (b.dataset.x === 'acomp-copiar') copiarLink(linkAcomp(a));
       else if (b.dataset.x === 'acomp-whats') enviarLinkWhats(p, a);
     };
@@ -1129,7 +1135,7 @@
     if (!p) { main.innerHTML = `<div class="empty"><h2>Paciente não encontrada</h2><p><a href="#pacientes">Voltar para pacientes</a></p></div>`; return; }
     const voltar = `<a class="back" href="#paciente-${esc(pid)}">${ICON.back}Ficha da paciente</a>`;
     if (!a0) {
-      main.innerHTML = `${voltar}<div class="empty"><img src="${A['logo-symbol']}" alt=""><h2>Acompanhamento online</h2><p>Uma página só de ${esc(primeiroNome(p))}, com o plano do ciclo e o calendário das medicações para ela marcar o que já usou. O plano vem do ciclo da última consulta de fertilidade.</p><button type="button" class="btn btn-primary" data-x="acomp-criar">Criar acompanhamento</button></div>`;
+      main.innerHTML = `${voltar}<div class="empty"><img src="${A['logo-symbol']}" alt=""><h2>Acompanhamento online</h2><p>Uma página só de ${esc(primeiroNome(p))}, com o calendário das medicações do tratamento para ela marcar o que já usou. Na fertilidade, o plano vem do ciclo da última consulta; nas outras áreas, você monta as medicações aqui.</p><button type="button" class="btn btn-primary" data-x="acomp-criar">Criar acompanhamento</button></div>`;
       const b = main.querySelector('[data-x="acomp-criar"]');
       b.addEventListener('click', () => ocupado(b, async () => { await criarAcompDaFicha(p); await viewAcompanhamento(main, pid); }).catch(falha));
       return;
@@ -1158,10 +1164,10 @@
       <div class="acomp-cal-tit"><h2 class="rule">Calendário e marcações</h2><button type="button" class="btn btn-ghost" data-x="ac-atualizar">Atualizar</button></div>
       <p class="small muted">O que a paciente marca aparece aqui. Você também pode marcar por ela (ex.: ela avisou por telefone).</p>
       <div id="ac-cal" data-sec="cal"></div>
-      <details class="card dobra" id="ac-plano">
+      <details class="card dobra" id="ac-plano" ${ehGeral(plano) && !cicloTemConteudo(plano) ? 'open' : ''}>
         <summary><h2>Plano do tratamento</h2>${ICON.down.replace('<svg', '<svg class="tog"')}</summary>
         <p class="small muted">Medicações, controles e a data do procedimento que ${esc(primeiroNome(p))} vê. As mudanças aparecem para ela assim que salvas.</p>
-        <div class="actions" style="margin:12px 0"><button type="button" class="btn btn-ghost" data-x="ac-trazer">${ICON.layers}Trazer o ciclo da última consulta</button></div>
+        ${cs.some(ehFertilidade) ? `<div class="actions" style="margin:12px 0"><button type="button" class="btn btn-ghost" data-x="ac-trazer">${ICON.layers}Trazer o ciclo da última consulta</button></div>` : '<div style="margin-top:12px"></div>'}
         <div id="ac-ciclo"></div>
       </details></div>`;
     const V = $('#ac-view', main);
@@ -1172,7 +1178,8 @@
         <div class="stat" role="listitem"><b>${R.hojeTotal ? `${R.hojeFeitas}/${R.hojeTotal}` : '—'}</b><span>doses de hoje marcadas</span></div>
         <div class="stat" role="listitem"><b>${R.semMarcar}</b><span>${R.semMarcar === 1 ? 'dose' : 'doses'} sem marcação antes de hoje</span></div>`;
       $('#ac-acesso', V).textContent = `${a.paciente_viu_em ? `Último acesso da paciente: ${CAL.quando(a.paciente_viu_em)}.` : 'A paciente ainda não entrou.'}${a.paciente_mudou_em ? ` Última marcação ou anotação: ${CAL.quando(a.paciente_mudou_em)}.` : ''}`;
-      $('#ac-cal', V).innerHTML = cal.dias.length ? CAL.htmlDias(cal, { marcacoes: a.marcacoes || {}, notas: a.notas || {} }) : '<p class="muted">Sem dias no calendário.</p>';
+      $('#ac-cal', V).innerHTML = !cicloTemConteudo(plano) ? `<p class="muted acomp-vazio">Ainda sem medicações. Monte o plano do tratamento abaixo: o calendário aparece aqui e na página de ${esc(primeiroNome(p))}.</p>`
+        : cal.dias.length ? CAL.htmlDias(cal, { marcacoes: a.marcacoes || {}, notas: a.notas || {} }) : '<p class="muted">Sem dias no calendário.</p>';
     };
     const desenharPlano = () => { const box = $('#ac-ciclo', V); box.innerHTML = cicloCamposHTML('acp', plano); ligarCiclo(box, plano, () => { agendar(); desenharCal(); }); };
     const salvar = async (extra = {}) => {
@@ -1503,6 +1510,9 @@
   const finalPadrao = p => /FIV|Congela/i.test(p) ? [{ med: 'Cetrotide 0,25 mg', via: 'Subcutânea', data: '', hora: '' }, { med: 'Ovidrel 250 mcg', via: 'Subcutânea', data: '', hora: '' }, { med: FINAIS_CICLO[4], via: 'Oral', data: '', hora: '' }]
     : /Insemina|Coito/i.test(p) ? [{ med: 'Ovidrel 250 mcg', via: 'Subcutânea', data: '', hora: '' }] : [];
   const cicloVazio = (protocolo = 'FIV / ICSI') => ({ protocolo, inicio: '', dias: '', nhc: '', modelo_id: '', meds: [], controles: [], final: finalPadrao(protocolo), procedimento: { data: '', hora: '' }, obs: '' });
+  // acompanhamento fora da fertilidade: o mesmo calendário de medicações, sem os termos do ciclo (plano.modo = 'geral')
+  const planoGeral = () => ({ ...cicloVazio(''), modo: 'geral' });
+  const ehGeral = ci => !!ci && ci.modo === 'geral';
   const cicloTemConteudo = ci => !!(ci && (ci.inicio || (ci.meds || []).some(m => (m.nome || '').trim()) || (ci.controles || []).some(c => c.data) || (ci.procedimento || {}).data || (ci.final || []).some(f => f.data)));
   // datas do ciclo (AAAA-MM-DD, sem fuso)
   const SEMANA = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'];
@@ -1514,7 +1524,8 @@
   const horaUI = h => h ? String(h).slice(0, 5).replace(':', 'h') : '';
   function diasDoCiclo(ci) {
     const n = parseInt(ci.dias, 10); if (n > 0) return Math.min(35, n);
-    const pr = ci.procedimento || {}; const p = parseInt(pr.dia, 10) || numDia(ci, pr.data); return p && p > 0 ? Math.min(35, p) : 14;
+    const pr = ci.procedimento || {}; const p = parseInt(pr.dia, 10) || numDia(ci, pr.data); if (p && p > 0) return Math.min(35, p);
+    const ult = CAL.ultimoDiaMeds(ci); return ult ? Math.min(35, ult) : 14;
   }
   const faixaMed = (ci, m) => {
     const de = parseInt(m.de, 10) || 1, ate = parseInt(m.ate, 10) || diasDoCiclo(ci); const n = Math.abs(ate - de) + 1;
@@ -1579,24 +1590,26 @@
   function cicloCamposHTML(pref, ci, { acoes = '', relativo = false } = {}) {
     const lst = modelosDo('livreto');
     const pr = ci.procedimento || {};
-    return `<div class="ciclo stack" data-pref="${pref}" data-rel="${relativo ? 1 : 0}">
-      ${relativo ? '' : `<div class="actions acoes-par ciclo-padroes"><button type="button" class="btn btn-ghost" data-cx="padrao-usar" title="Usar um protocolo padrão">${ICON.layers}Usar protocolo</button><button type="button" class="btn btn-ghost" data-cx="padrao-salvar" title="Salvar como protocolo padrão">Salvar protocolo</button></div>`}
+    const geral = ehGeral(ci);
+    return `<div class="ciclo stack" data-pref="${pref}" data-rel="${relativo ? 1 : 0}" data-geral="${geral ? 1 : 0}">
+      ${relativo || geral ? '' : `<div class="actions acoes-par ciclo-padroes"><button type="button" class="btn btn-ghost" data-cx="padrao-usar" title="Usar um protocolo padrão">${ICON.layers}Usar protocolo</button><button type="button" class="btn btn-ghost" data-cx="padrao-salvar" title="Salvar como protocolo padrão">Salvar protocolo</button></div>`}
       ${ci.copiado_de && !relativo ? `<div class="alert info" data-ciclo-copia>${ICON.layers}<p>Ciclo trazido da consulta de ${esc(fmtData(ci.copiado_de.data))} — confira as doses e as datas. <button type="button" class="btn btn-quiet small" data-cx="novo-ciclo">Começar um ciclo novo</button></p></div>` : ''}
-      <div class="grid grid-2 ${relativo ? '' : 'grid-4'}">
-        ${campo('Tratamento', `<select id="${pref}-pt" data-ci="protocolo">${[...new Set([...PROTOCOLOS, ci.protocolo].filter(Boolean))].map(p => `<option ${p === ci.protocolo ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
+      <div class="grid grid-2 ${relativo ? '' : geral ? 'grid-3' : 'grid-4'}">
+        ${geral ? campo('Tratamento (a paciente vê)', `<input id="${pref}-pt" data-ci="protocolo" value="${esc(ci.protocolo || '')}" maxlength="80" placeholder="Ex.: Tratamento da vaginose">`)
+          : campo('Tratamento', `<select id="${pref}-pt" data-ci="protocolo">${[...new Set([...PROTOCOLOS, ci.protocolo].filter(Boolean))].map(p => `<option ${p === ci.protocolo ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`)}
         ${relativo ? '' : campo('Início — Dia 01', `<input id="${pref}-in" data-ci="inicio" type="date" value="${esc(ci.inicio || '')}">`)}
         ${campo('Dias no calendário', `<input id="${pref}-dd" data-ci="dias" type="number" min="1" max="35" inputmode="numeric" value="${esc(ci.dias || '')}" placeholder="Automático">`)}
-        ${relativo ? '' : campo('Nº do prontuário na clínica', `<input id="${pref}-nh" data-ci="nhc" value="${esc(ci.nhc || '')}" placeholder="Opcional">`)}
+        ${relativo || geral ? '' : campo('Nº do prontuário na clínica', `<input id="${pref}-nh" data-ci="nhc" value="${esc(ci.nhc || '')}" placeholder="Opcional">`)}
       </div>
       <p class="small muted" data-ciclo-resumo aria-live="polite"></p>
-      <h3 class="ciclo-tit">Medicações da estimulação</h3>
-      <p class="small muted">Cada linha vira uma faixa no calendário do livreto, do dia indicado ao último. Para mudar a dose no meio do ciclo, adicione outra linha.</p>
-      <div class="chips ciclo-chips" role="group" aria-label="Adicionar medicação frequente">${MEDS_CICLO.slice(0, ATALHOS_CICLO).map(([n]) => `<button type="button" class="chip var-chip" data-cadd="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-      <datalist id="${pref}-dl-meds">${unicos([...MEDS_CICLO.map(m => m[0]), ...S.favoritos.map(f => f.nome)]).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-      <datalist id="${pref}-dl-fin">${FINAIS_CICLO.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      <h3 class="ciclo-tit">${geral ? 'Medicações' : 'Medicações da estimulação'}</h3>
+      <p class="small muted">${geral ? 'Cada linha vira uma faixa no calendário da paciente, do dia indicado ao último, para ela marcar o que já usou. Para mudar a dose no meio do tratamento, adicione outra linha.' : 'Cada linha vira uma faixa no calendário do livreto, do dia indicado ao último. Para mudar a dose no meio do ciclo, adicione outra linha.'}</p>
+      ${geral ? '' : `<div class="chips ciclo-chips" role="group" aria-label="Adicionar medicação frequente">${MEDS_CICLO.slice(0, ATALHOS_CICLO).map(([n]) => `<button type="button" class="chip var-chip" data-cadd="${esc(n)}">${esc(n)}</button>`).join('')}</div>`}
+      <datalist id="${pref}-dl-meds">${unicos(geral ? S.favoritos.map(f => f.nome) : [...MEDS_CICLO.map(m => m[0]), ...S.favoritos.map(f => f.nome)]).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+      <datalist id="${pref}-dl-fin">${(geral ? unicos(S.favoritos.map(f => f.nome)) : FINAIS_CICLO).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <ol class="ciclo-lista" data-lista="cmeds"></ol>
       <div class="actions"><button type="button" class="btn btn-add" data-cx="med-add">Adicionar medicação</button></div>
-      <h3 class="ciclo-tit">Ultrassons e exames de controle</h3>
+      <h3 class="ciclo-tit">${geral ? 'Exames e retornos' : 'Ultrassons e exames de controle'}</h3>
       <ol class="ciclo-lista" data-lista="cctl"></ol>
       <div class="actions"><button type="button" class="btn btn-add" data-cx="ctl-add">Adicionar controle</button></div>
       <h3 class="ciclo-tit" data-proc-tit>${esc(rotuloProc(ci.protocolo))}</h3>
@@ -1604,12 +1617,13 @@
         ${relativo ? campo('Dia do ciclo', `<input id="${pref}-pd" data-cp="dia" type="number" min="1" max="35" inputmode="numeric" value="${esc(pr.dia || '')}" ${pr.a_definir ? 'disabled' : ''}>`) : campo('Data', `<input id="${pref}-pd" data-cp="data" type="date" value="${esc(pr.data || '')}" ${pr.a_definir ? 'disabled' : ''}>`)}
         ${campo('Horário', `<input id="${pref}-ph" data-cp="hora" type="time" value="${esc(pr.hora || '')}" ${pr.a_definir ? 'disabled' : ''}>`)}
       </div>
-      <label class="check"><input type="checkbox" id="${pref}-pa" data-cp="a_definir" ${pr.a_definir ? 'checked' : ''}> Data ainda a definir — o livreto sai com “a definir” e espaço para anotar</label>
-      <p class="label">Medicações da reta final</p>
-      <p class="small muted">Bloqueio, gatilho, antibiótico… com dia e horário: saem em destaque no livreto e no calendário.</p>
+      <label class="check" ${geral ? 'hidden' : ''}><input type="checkbox" id="${pref}-pa" data-cp="a_definir" ${pr.a_definir ? 'checked' : ''}> Data ainda a definir — o livreto sai com “a definir” e espaço para anotar</label>
+      <p class="label">${geral ? 'Medicações com dia marcado' : 'Medicações da reta final'}</p>
+      <p class="small muted">${geral ? 'Dose única ou com data certa, com dia e horário: saem em destaque no calendário da paciente.' : 'Bloqueio, gatilho, antibiótico… com dia e horário: saem em destaque no livreto e no calendário.'}</p>
       <ol class="ciclo-lista" data-lista="cfin"></ol>
-      <div class="actions"><button type="button" class="btn btn-add" data-cx="fin-add">Adicionar medicação</button><button type="button" class="btn btn-quiet" data-cx="gatilho">${ICON.alert}Gatilho 36 h antes</button></div>
-      ${campo('Recado para a paciente (sai no livreto)', `<textarea id="${pref}-ob" data-ci="obs" rows="2" placeholder="Ex.: traga os exames de sangue no primeiro controle.">${esc(ci.obs || '')}</textarea>`)}
+      <div class="actions"><button type="button" class="btn btn-add" data-cx="fin-add">Adicionar medicação</button>${geral ? '' : `<button type="button" class="btn btn-quiet" data-cx="gatilho">${ICON.alert}Gatilho 36 h antes</button>`}</div>
+      ${campo(geral ? 'Observação para a paciente' : 'Recado para a paciente (sai no livreto)', `<textarea id="${pref}-ob" data-ci="obs" rows="2" placeholder="Ex.: traga os exames de sangue no primeiro controle.">${esc(ci.obs || '')}</textarea>`)}
+      ${geral ? '<div class="ciclo-so-fert" hidden>' : ''}
       ${campo('Modelo do livreto', `<select id="${pref}-ml" data-ci="modelo_id"><option value="">Automático — conforme o tratamento</option>${lst.map(m => `<option value="${esc(m.id)}" ${m.id === ci.modelo_id ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select>`)}
       <p class="small muted" data-ciclo-modelo></p>
       <h3 class="ciclo-tit">Etapas no livreto</h3>
@@ -1622,12 +1636,14 @@
       <div class="etapa-nova">${campo('Outra etapa', `<input id="${pref}-en" list="${pref}-dl-et" placeholder="Ex.: Congelamento dos embriões" enterkeyhint="done">`)}<button type="button" class="btn btn-ghost" data-cx="etapa-add">Acrescentar</button></div>
       <datalist id="${pref}-dl-et">${todasEtapas().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <div class="actions"><button type="button" class="btn btn-quiet" data-cx="etapas-salvar">Salvar estas etapas como padrão</button><button type="button" class="btn btn-quiet" data-cx="etapas-modelo" hidden>Voltar ao padrão do tratamento</button></div>
+      ${geral ? '</div>' : ''}
       ${acoes}
     </div>`;
   }
   function ligarCiclo(root, ci, mudou) {
     const box = root.querySelector('.ciclo'); if (!box) return;
     const pref = box.dataset.pref; const rel = box.dataset.rel === '1'; // rel: protocolo padrão, tudo em dias do ciclo
+    const geral = box.dataset.geral === '1'; // acompanhamento fora da fertilidade
     ci.meds = ci.meds || []; ci.controles = ci.controles || []; ci.final = ci.final || []; ci.procedimento = ci.procedimento || (rel ? { dia: '', hora: '' } : { data: '', hora: '' });
     const quando = (pre, i, attrs, v) => rel ? campo('Dia do ciclo', `<input id="${pref}-${pre}-${i}" ${attrs} data-k="dia" type="number" min="1" max="35" inputmode="numeric" value="${esc(v.dia || '')}">`)
       : campo(pre === 'cd' ? 'Data' : 'Dia', `<input id="${pref}-${pre}-${i}" ${attrs} data-k="data" type="date" value="${esc(v.data || '')}">`);
@@ -1645,7 +1661,7 @@
         </div><div class="ciclo-acoes"><span class="small muted" data-faixa="${i}"></span><span class="orc-btns">
           <button type="button" class="icon-btn" data-cx="med-up" data-i="${i}" aria-label="Subir ${esc(m.nome || 'medicação')}" ${i === 0 ? 'disabled' : ''}>${ICON.down.replace('<svg', '<svg style="transform:rotate(180deg)"')}</button>
           ${del('med-del', i, `Remover ${m.nome || 'medicação'}`)}</span></div></li>`).join('')
-        : `<li class="muted small">Toque numa medicação acima ou em “Adicionar medicação”.</li>`;
+        : `<li class="muted small">${geral ? 'Nenhuma medicação ainda: toque em “Adicionar medicação”.' : 'Toque numa medicação acima ou em “Adicionar medicação”.'}</li>`;
       resumo(); if (foco) box.querySelector(`#${pref}-mn-${ci.meds.length - 1}`)?.focus();
     };
     const drawC = foco => {
@@ -1664,7 +1680,7 @@
           ${quando('fd', i, `data-cf="${i}"`, f)}
           ${campo('Horário', `<input id="${pref}-fh-${i}" data-cf="${i}" data-k="hora" type="time" value="${esc(f.hora || '')}">`)}
           <span class="orc-btns">${del('fin-del', i, `Remover ${f.med || 'medicação'}`)}</span></div></li>`).join('')
-        : `<li class="muted small">Nenhuma medicação da reta final.</li>`;
+        : `<li class="muted small">${geral ? 'Nenhuma medicação com dia marcado.' : 'Nenhuma medicação da reta final.'}</li>`;
       if (foco) box.querySelector(`#${pref}-fn-${ci.final.length - 1}`)?.focus();
     };
     function resumo() {
@@ -1673,6 +1689,7 @@
       const proc = np ? ` · ${rotuloProc(ci.protocolo).toLowerCase()} no dia ${pad(np)}` : pr.a_definir ? ` · ${rotuloProc(ci.protocolo).toLowerCase()} a definir` : '';
       r.textContent = rel ? `Tudo contado a partir do Dia 01 · calendário de ${n} dias${proc}. Na paciente, basta informar a data do Dia 01.`
         : ci.inicio ? `Dia 01 = ${diaCurtoUI(dLocal(ci.inicio))} · calendário de ${n} dias, até ${diaCurtoUI(diaDoCiclo(ci, n))}${proc}.`
+        : geral ? 'Informe o início (Dia 01) para as datas saírem no calendário da paciente.'
         : 'Informe o início (Dia 01) para as datas saírem no calendário. Sem ele, o livreto sai com as datas em branco, para preencher à mão.';
       $$('[data-faixa]', box).forEach(s => { const m = ci.meds[+s.dataset.faixa]; s.textContent = m && (m.nome || '').trim() ? faixaMed(ci, m) : ''; });
       $$('[data-k="ate"]', box).forEach(i => { i.placeholder = String(n); });
@@ -1740,7 +1757,7 @@
       const el = e.target; const k = el.dataset.k; const val = el.type === 'checkbox' ? el.checked : el.value;
       if (el.dataset.ci) {
         ci[el.dataset.ci] = el.dataset.ci === 'dias' ? num('dia', val) : val;
-        if (el.dataset.ci === 'protocolo' && !ci.final.some(f => f.data || f.dia)) { ci.final = finalPadrao(val).map(f => rel ? { med: f.med, via: f.via, dia: '', hora: '' } : f); drawF(); }
+        if (el.dataset.ci === 'protocolo' && !geral && !ci.final.some(f => f.data || f.dia)) { ci.final = finalPadrao(val).map(f => rel ? { med: f.med, via: f.via, dia: '', hora: '' } : f); drawF(); }
         if (el.dataset.ci === 'inicio') { if (refInicio && val && val !== refInicio) deslocar(refInicio, val); if (val) refInicio = val; }
         if ((el.dataset.ci === 'protocolo' || el.dataset.ci === 'modelo_id') && !Array.isArray(ci.etapas)) drawE();
       }
@@ -3033,19 +3050,22 @@
   }
 
   let clinicaValores = '';
+  // Financeiro: uma aba só para quem usa (produção e tabela de valores); o Início não mostra valores
+  const cabFinanceiro = (aba, acoes) => `
+      <div class="page-head"><div><h1>Financeiro</h1><p class="muted small">${aba === 'valores' ? 'Quanto você recebe em cada clínica, por serviço e por plano. Na consulta, ao escolher o plano e o serviço, o valor entra sozinho — e dá para ajustar caso a caso.' : 'Atendimentos e valores a receber, pelo plano e serviço registrados em cada consulta.'}</p></div>
+        <div class="actions">${acoes}</div></div>
+      <nav class="tabs abas-fin" aria-label="Financeiro"><a href="#producao" ${aba === 'producao' ? 'aria-current="page"' : ''}>Produção</a><a href="#valores" ${aba === 'valores' ? 'aria-current="page"' : ''}>Tabela de valores</a></nav>`;
   async function viewValores(main) {
     main.innerHTML = `<div class="skeleton"></div>`;
     [S.clinicas, S.valores] = await Promise.all([DB.clinicas.list(), DB.valores.list()]);
-    if (!S.clinicas.length) { main.innerHTML = `<div class="empty"><h2>Cadastre uma clínica primeiro</h2><p>A tabela de valores é por clínica.</p><a class="btn btn-primary" href="#clinicas">Ir para Clínicas</a></div>`; return; }
+    if (!S.clinicas.length) { main.innerHTML = `${cabFinanceiro('valores', '')}<div class="empty"><h2>Cadastre uma clínica primeiro</h2><p>A tabela de valores é por clínica.</p><a class="btn btn-primary" href="#clinicas">Ir para Clínicas</a></div>`; return; }
     if (!S.clinicas.some(c => c.id === clinicaValores)) clinicaValores = (S.clinicas.find(c => c.ativa !== false) || S.clinicas[0]).id;
     const cl = clinicaPorId(clinicaValores);
     const lst = valoresDa(clinicaValores).sort((a, b) => a.servico.localeCompare(b.servico, 'pt-BR') || a.plano.localeCompare(b.plano, 'pt-BR'));
     const grupos = []; lst.forEach(v => { let g = grupos.find(x => norm(x[0]) === norm(v.servico)); if (!g) grupos.push(g = [v.servico, []]); g[1].push(v); });
     const outras = S.clinicas.filter(c => c.id !== clinicaValores && valoresDa(c.id).length);
     main.innerHTML = `
-      <a class="back" href="#clinicas">${ICON.back}Clínicas</a>
-      <div class="page-head"><div><h1>Tabela de valores</h1><p class="muted small">Quanto você recebe em cada clínica, por serviço e por plano. Na consulta, ao escolher o plano e o serviço, o valor entra sozinho — e dá para ajustar caso a caso.</p></div>
-        <div class="actions"><a class="btn btn-ghost" href="#producao">${ICON.cash}Produção</a><button class="btn btn-primary" data-x="novo">Novo valor</button></div></div>
+      ${cabFinanceiro('valores', '<button class="btn btn-primary" data-x="novo">Novo valor</button>')}
       <div class="filter-chips" role="group" aria-label="Clínica" style="margin-bottom:16px">${S.clinicas.map(c => `<button type="button" data-cv="${esc(c.id)}" aria-pressed="${c.id === clinicaValores}">${esc(c.nome)} <span class="muted">(${valoresDa(c.id).length})</span></button>`).join('')}</div>
       ${grupos.length ? grupos.map(([sv, itens]) => `<h2 class="rule">${esc(sv)}</h2><ul class="list">${itens.map(v => `<li><button type="button" class="row" data-vid="${esc(v.id)}"><span class="avatar" aria-hidden="true">${ICON.cash.replace('<svg', '<svg width="22" height="22"')}</span><span class="grow"><span class="title">${esc(v.plano)}</span><span class="small muted">${esc(sv)} · ${esc(cl.nome)}</span></span><b class="valor">${PDF.brl(v.valor)}</b>${ICON.chev.replace('<svg', '<svg class="chev"')}</button></li>`).join('')}</ul>`).join('')
         : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhum valor em ${esc(cl.nome)}</h3><p>Cadastre o que você recebe por serviço e plano — por exemplo: “Coleta de preventivo” pelo plano X, “Consulta + preventivo”, “Consulta + acompanhamento”…</p>
@@ -3133,8 +3153,7 @@
     const hojeISO = new Date().toISOString().slice(0, 10);
     if (!PROD.de) PROD.de = hojeISO.slice(0, 8) + '01'; if (!PROD.ate) PROD.ate = hojeISO;
     main.innerHTML = `
-      <div class="page-head"><div><h1>Produção</h1><p class="muted small">Atendimentos e valores a receber, pelo plano e serviço registrados em cada consulta.</p></div>
-        <div class="actions"><a class="btn btn-ghost" href="#valores">${ICON.cash}Tabela de valores</a><button class="btn btn-ghost" data-x="csv">${ICON.download}Baixar planilha</button></div></div>
+      ${cabFinanceiro('producao', `<button class="btn btn-ghost" data-x="csv">${ICON.download}Baixar planilha</button>`)}
       <section class="card filtros" aria-label="Período e clínica">
         <div class="filter-chips" role="group" aria-label="Período">${PERIODOS_PROD.map(([k, t]) => `<button type="button" data-pp="${k}" aria-pressed="${k === PROD.periodo}">${t}</button>`).join('')}</div>
         <div class="filtros-grid" style="margin-top:12px">
@@ -3156,7 +3175,7 @@
       $('#pr-corpo', main).innerHTML = `
         <p class="small muted" style="margin:4px 0 12px">${esc(per)}: ${fmtData(a.toISOString())} a ${fmtData(new Date(b - 1).toISOString())}${PROD.clinica ? ` · ${esc((clinicaPorId(PROD.clinica) || {}).nome || '')}` : ''}</p>
         <div class="stats prod-stats" role="list">
-          <div class="stat destaque" role="listitem"><b>${PDF.brl(total)}</b><span>a receber no período</span></div>
+          <div class="stat destaque" role="listitem"><span>A receber no período</span><b>${PDF.brl(total)}</b></div>
           <div class="stat" role="listitem"><b>${linhas.length}</b><span>${linhas.length === 1 ? 'atendimento' : 'atendimentos'}</span></div>
           <div class="stat" role="listitem"><b>${linhas.length - semValor.length ? PDF.brl(total / (linhas.length - semValor.length)) : '—'}</b><span>média por atendimento</span></div>
         </div>
@@ -3191,7 +3210,7 @@
     S.clinicas = await DB.clinicas.list();
     const ps = await pacientes(true);
     main.innerHTML = `
-      <div class="page-head"><div><h1>Clínicas</h1><p class="muted small">O nome, o endereço e o telefone da clínica saem no cabeçalho e no rodapé dos documentos.</p></div><div class="actions"><a class="btn btn-ghost" href="#valores">${ICON.cash}Tabela de valores</a><a class="btn btn-ghost" href="#producao">Produção</a><button class="btn btn-primary" data-x="nova">Nova clínica</button></div></div>
+      <div class="page-head"><div><h1>Clínicas</h1><p class="muted small">O nome, o endereço e o telefone da clínica saem no cabeçalho e no rodapé dos documentos.</p></div><div class="actions"><button class="btn btn-primary" data-x="nova">Nova clínica</button></div></div>
       ${S.clinicas.length ? `<ul class="list">${S.clinicas.map(c => { const n = ps.filter(p => p.clinicas.includes(c.id)).length; return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="avatar" aria-hidden="true">${ICON.clinic.replace('<svg', '<svg width="22" height="22"')}</span><span class="grow"><span class="title">${esc(c.nome)} ${c.ativa === false ? '<span class="chip">Inativa</span>' : ''}</span><span class="meta"><span>${esc([c.endereco, c.bairro, [c.cidade, c.uf].filter(Boolean).join('/')].filter(Boolean).join(', ') || 'Endereço não informado')}</span>${c.telefone ? `<span>${esc(c.telefone)}</span>` : ''}<span>${n} ${n === 1 ? 'paciente' : 'pacientes'}</span></span></span>${ICON.chev.replace('<svg', '<svg class="chev"')}</button></li>`; }).join('')}</ul>`
         : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma clínica cadastrada</h3><p>Cadastre cada local onde você atende. Uma mesma paciente pode ser vinculada a várias clínicas.</p><button class="btn btn-primary" data-x="nova2">Cadastrar clínica</button></div>`}`;
     const abrir = c => dialogoClinica(c, () => viewClinicas(main));

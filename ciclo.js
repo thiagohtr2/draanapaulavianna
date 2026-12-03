@@ -30,13 +30,21 @@
    * cal = { inicio, n (dias do calendário de medicações), dias: [{ n, data, id, itens, controles, proc }],
    *         proc: { d, hora, aDefinir, rotulo }, controles, finais, semDia (reta final fora dos dias) }
    */
+  // fora da fertilidade (modo geral), sem procedimento: o calendário vai até o último dia das medicações
+  // (só quando todas têm o “ao dia”; senão vale o padrão de 14 dias)
+  function ultimoDiaMeds(ci) {
+    if (!ci || ci.modo !== 'geral') return 0;
+    const meds = (ci.meds || []).filter(m => clean(m.nome));
+    if (!meds.length || meds.some(m => !(parseInt(m.ate, 10) > 0))) return 0;
+    return Math.max(...meds.map(m => Math.max(parseInt(m.de, 10) || 1, parseInt(m.ate, 10))));
+  }
   function montar(ci, { rotuloProc = 'Procedimento' } = {}) {
     ci = ci || {};
     const inicio = dLocal(ci.inicio);
     const pr = ci.procedimento || {};
     const procDia = pr.a_definir ? null : dLocal(pr.data);
     let n = parseInt(ci.dias, 10);
-    if (!(n > 0)) n = inicio && procDia && procDia >= inicio ? difDias(inicio, procDia) + 1 : 14;
+    if (!(n > 0)) n = inicio && procDia && procDia >= inicio ? difDias(inicio, procDia) + 1 : ultimoDiaMeds(ci) || 14;
     n = Math.max(1, Math.min(35, n));
     const meds = (ci.meds || []).filter(m => clean(m.nome)).map(m => {
       let de = parseInt(m.de, 10) || 1, ate = parseInt(m.ate, 10) || n; if (ate < de) [de, ate] = [ate, de];
@@ -129,5 +137,5 @@
     }).join('')}</ol>`;
   }
 
-  window.CicloCalendario = { montar, resumo, htmlDias, htmlDose, htmlEventos, iso, isoHoje, dLocal, diaCurto, diaLongo, horaTxt, quando, controleTxt, chaveTxt, icone, CHECK, esc };
+  window.CicloCalendario = { montar, ultimoDiaMeds, resumo, htmlDias, htmlDose, htmlEventos, iso, isoHoje, dLocal, diaCurto, diaLongo, horaTxt, quando, controleTxt, chaveTxt, icone, CHECK, esc };
 })();

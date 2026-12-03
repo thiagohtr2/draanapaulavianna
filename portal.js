@@ -40,12 +40,12 @@
 
   /* ---------------- entrada com o PIN ---------------- */
   function telaPin(aviso = '') {
-    document.title = `Meu ciclo — ${MARCA_NOME}`;
+    document.title = `Meu acompanhamento — ${MARCA_NOME}`;
     root.innerHTML = `${demo}<main class="auth portal-entrar" id="main">
       <div class="box">
         ${marca}
         <div class="card">
-          <h1 class="portal-tit">Meu ciclo</h1>
+          <h1 class="portal-tit">Meu acompanhamento</h1>
           <p class="muted portal-sub">O acompanhamento do seu tratamento, com o calendário das medicações para você marcar o que já usou.</p>
           <form id="f-pin" class="stack" novalidate>
             <label class="field"><span>Digite os ${PIN} primeiros números do seu CPF</span>
@@ -78,7 +78,7 @@
   }
 
   function semLink() {
-    root.innerHTML = `${demo}<main class="auth portal-entrar" id="main"><div class="box">${marca}<div class="card"><h1 class="portal-tit">Meu ciclo</h1>
+    root.innerHTML = `${demo}<main class="auth portal-entrar" id="main"><div class="box">${marca}<div class="card"><h1 class="portal-tit">Meu acompanhamento</h1>
       <p class="muted portal-sub">Abra o link que a equipe enviou para você — ele termina com as suas iniciais.</p></div></div></main>`;
   }
 
@@ -116,11 +116,12 @@
     const marc = D.marcacoes || {}, notas = D.notas || {};
     const hoje = CAL.isoHoje(); const R = CAL.resumo(cal, marc);
     const nome = String(I.nome || '').trim();
-    document.title = `Meu ciclo${nome ? ' — ' + nome : ''}`;
+    const geral = plano.modo === 'geral', oque = geral ? 'tratamento' : 'ciclo';
+    document.title = `Meu ${oque}${nome ? ' — ' + nome : ''}`;
     const dHoje = R.diaHoje;
     const ultimo = R.ultimoDia;
     const antes = cal.inicio && hoje < CAL.iso(cal.inicio), depois = cal.inicio && ultimo && hoje > ultimo.id;
-    const lead = dHoje ? `Hoje é o <b>Dia ${pad(dHoje.n)}</b> do seu ciclo` : antes ? `Seu ciclo começa ${esc(CAL.diaLongo(cal.inicio))} (Dia 01)` : !cal.inicio ? 'A equipe ainda vai definir o Dia 01 do seu ciclo' : 'O calendário de medicações deste ciclo terminou';
+    const lead = dHoje ? `Hoje é o <b>Dia ${pad(dHoje.n)}</b> do seu ${oque}` : antes ? `Seu ${oque} começa ${esc(CAL.diaLongo(cal.inicio))} (Dia 01)` : !cal.inicio ? `A equipe ainda vai definir o Dia 01 do seu ${oque}` : `O calendário de medicações deste ${oque} terminou`;
     const alvo = cal.proc.d && cal.inicio ? Math.max(1, Math.round((cal.proc.d - cal.inicio) / 864e5) + 1) : cal.total;
     const prog = dHoje ? Math.min(100, Math.round(dHoje.n / alvo * 100)) : depois ? 100 : 0;
     const procTxt = cal.proc.d ? `${CAL.diaCurto(cal.proc.d)}${cal.proc.hora ? ` às ${CAL.horaTxt(cal.proc.hora)}` : ''}` : cal.proc.aDefinir ? 'data a definir' : '';
@@ -148,7 +149,7 @@
             <p class="muted small">${esc(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
             <h1>Olá${nome ? ', ' + esc(nome) : ''}</h1>
             <p class="lead">${lead}${cal.protocolo ? ` · ${esc(cal.protocolo)}` : ''}</p>
-            ${cal.inicio && !antes ? `<div class="ac-barra" role="img" aria-label="${esc(dHoje ? `Dia ${dHoje.n} de ${alvo}` : 'Ciclo concluído')}"><span style="width:${prog}%"></span></div>` : ''}
+            ${cal.inicio && !antes ? `<div class="ac-barra" role="img" aria-label="${esc(dHoje ? `Dia ${dHoje.n} de ${alvo}` : geral ? 'Tratamento concluído' : 'Ciclo concluído')}"><span style="width:${prog}%"></span></div>` : ''}
             ${procTxt ? `<p class="small portal-proc"><b>${esc(cal.proc.rotulo)}:</b> ${esc(procTxt)}</p>` : ''}
           </div>
           <img src="${LOGO}" alt="">

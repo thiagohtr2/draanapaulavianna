@@ -25,7 +25,11 @@ async def rodar(b, BASE, W):
     print(f'\n== {W} px ==')
     pg = await nova_pagina(b, W, 900, accept_downloads=True)
     await entrar_demo(pg, BASE)
-    T.check(await pg.locator('.stat-link').count() == 1, 'Início mostra a produção do mês')
+    T.check('R$' not in await pg.text_content('#main') and 'Consultas hoje' in await pg.text_content('.stats-inicio .stat-dest'), 'Início sem valores em R$: o destaque mostra as consultas')
+    await pg.click('[data-nav="financeiro"]:visible'); await pg.wait_for_timeout(600)
+    T.check('Financeiro' in await pg.text_content('main h1') and await pg.inner_text('.abas-fin a[aria-current="page"]') == 'Produção' and await pg.locator('.prod-stats').count() == 1, 'aba Financeiro no menu abre a produção')
+    await pg.click('.abas-fin a[href="#valores"]'); await pg.wait_for_timeout(500)
+    T.check(await pg.locator('[data-nav="financeiro"][aria-current="page"]').count() >= 1 and await pg.locator('.page-head [data-x="novo"]').count() == 1, 'Financeiro: a aba “Tabela de valores” fica dentro do Financeiro')
 
     # ---- pacientes: área, retornos, filtros
     await pg.goto(BASE + '#pacientes'); await pg.wait_for_timeout(500)
@@ -295,6 +299,29 @@ async def rodar(b, BASE, W):
     await pg.click('dialog[open] [data-lk="anapmv"]'); await pg.click('dialog[open] [data-ok]'); await pg.wait_for_timeout(1000)
     slug = await pg.evaluate(f"DB.acompanhamentos.daPaciente('{ap}').then(a=>a.slug)")
     T.check(slug == 'anapmv', '“Trocar link” oferece o nome simples com um toque (/anapmv)', slug)
+
+    # ---- acompanhamento fora da fertilidade (ginecologia): ficha, consulta, plano “geral” e página da paciente
+    ju = await pg.evaluate("DB.pacientes.list().then(l => l.find(p => p.nome.startsWith('Juliana')).id)")
+    await pg.goto(BASE + '#paciente-' + ju); await pg.wait_for_timeout(700)
+    T.check(await pg.locator('#acomp-card [data-x="acomp-criar"]').count() == 1, 'ficha de ginecologia também oferece o acompanhamento online')
+    cg = await pg.evaluate(f"""DB.pacientes.get('{ju}').then(p => DB.pacientes.save({{...p, cpf:'390.533.447-05'}}, p.clinicas)).then(() => DB.consultas.save({{paciente_id:'{ju}', clinica_id:'{clin}', tipo:'Retorno', area:'Ginecológica', plano:'Particular', data:new Date().toISOString(), status:'rascunho', registro:{{anotacoes:''}}, prescricao:[], exames:[], orientacoes:'', adendos:[]}})).then(c => c.id)""")
+    await pg.goto(BASE + '#consulta-' + cg); await pg.wait_for_timeout(1000)
+    T.check(await pg.locator('#acomp-consulta [data-x="acomp-criar"]').is_visible() and not await pg.locator('#s-ciclo').is_visible(), 'consulta de ginecologia oferece o acompanhamento online (sem o ciclo)')
+    await pg.click('#acomp-consulta [data-x="acomp-criar"]'); await pg.wait_for_timeout(1500)
+    ag = await pg.evaluate(f"DB.acompanhamentos.daPaciente('{ju}')")
+    T.check(ag['plano'].get('modo') == 'geral' and not ag['info'].get('etapas') and '#acompanhamento-' + ju in pg.url and await pg.locator('#ac-plano[open]').count() == 1 and 'estimulação' not in await pg.text_content('#ac-plano') and await pg.locator('#ac-plano [data-cadd]').count() == 0,
+            'acompanhamento de ginecologia: plano geral, sem etapas do livreto e sem os termos do ciclo', str(ag['plano'].get('modo')))
+    hoje = await pg.evaluate("(() => { const x = new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })()")
+    await pg.fill('#acp-pt', 'Tratamento da vaginose'); await pg.fill('#acp-in', hoje)
+    await pg.click('#ac-plano [data-cx="med-add"]'); await pg.wait_for_timeout(300)
+    await pg.fill('#acp-mn-0', 'Metronidazol 250 mg'); await pg.fill('#acp-md-0', '2 comprimidos'); await pg.fill('#acp-mh-0', '08:00'); await pg.fill('#acp-m2-0', '7'); await pg.wait_for_timeout(1600)
+    T.check(await pg.locator('#ac-cal .ac-dia').count() == 7, 'calendário do tratamento vai até o último dia da medicação', str(await pg.locator('#ac-cal .ac-dia').count()))
+    pp = await pg.context.new_page(); pp.erros = []; pp.on('pageerror', lambda e: pp.erros.append(str(e)))
+    await pp.goto(raiz + ag['slug']); await pp.wait_for_timeout(900)
+    await pp.fill('#pin', '390533'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(1100)
+    T.check('do seu tratamento' in await pp.text_content('.portal-ola') and 'Tratamento da vaginose' in await pp.text_content('.portal-ola') and 'Metronidazol' in await pp.text_content('[data-sec="hoje"]') and await pp.locator('.portal-etapas').count() == 0 and not pp.erros,
+            'página da paciente fala em “tratamento”, mostra a dose de hoje e não mostra etapas do ciclo', '; '.join(pp.erros)[:200])
+    await pp.close()
 
     # ---- modelos: “Ver PDF”
     for tm in ['prescricao', 'exames', 'atestado', 'orientacao', 'ciclo', 'etapas', 'livreto', 'orcamento']:

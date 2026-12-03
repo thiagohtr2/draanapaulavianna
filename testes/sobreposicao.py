@@ -53,7 +53,7 @@ async def main(larguras):
                 rasc = [c['id'] for c in cs if c['status'] == 'rascunho'][0]
                 fin = [c['id'] for c in cs if c['status'] == 'finalizada'][0]
                 ps = await pg.evaluate("DB.pacientes.list()")
-                for r in ['#inicio', '#pacientes', '#modelos', '#clinicas', '#perfil', '#valores', '#producao', '#paciente-' + ps[2]['id'], '#consulta-' + rasc, '#consulta-' + fin]:
+                for r in ['#inicio', '#pacientes', '#modelos', '#clinicas', '#perfil', '#valores', '#producao', '#financeiro', '#paciente-' + ps[2]['id'], '#consulta-' + rasc, '#consulta-' + fin]:
                     await pg.goto(BASE + r); await pg.wait_for_timeout(400); await chk(f'{w} {r[:20]}')
                 for tm in ['medicamentos', 'prescricao', 'exames', 'atestado', 'orientacao', 'ciclo', 'etapas', 'livreto', 'orcamento', 'texto']:
                     await pg.goto(BASE + '#modelos'); await pg.wait_for_timeout(250); await pg.click(f'[data-tm="{tm}"]'); await pg.wait_for_timeout(200); await chk(f'{w} modelos-{tm}')
@@ -123,6 +123,14 @@ async def main(larguras):
                 await pp.reload(); await pp.wait_for_timeout(900); await chk(f'{w} paciente-painel-recado', None, pp)
                 await pp.close()
                 await pg.goto(BASE + '#inicio'); await pg.wait_for_timeout(500); await chk(f'{w} inicio-com-acomp')
+                # acompanhamento fora da fertilidade: cartão na consulta de ginecologia e plano geral
+                ju = await pg.evaluate("DB.pacientes.list().then(l => l.find(p => p.nome.startsWith('Juliana')).id)")
+                clin = await pg.evaluate("DB.clinicas.list().then(l => l[0].id)")
+                cg = await pg.evaluate(f"""DB.consultas.save({{paciente_id:'{ju}', clinica_id:'{clin}', tipo:'Retorno', area:'Ginecológica', plano:'Particular', data:new Date().toISOString(), status:'rascunho', registro:{{anotacoes:''}}, prescricao:[], exames:[], orientacoes:'', adendos:[]}}).then(c => c.id)""")
+                await pg.goto(BASE + '#consulta-' + cg); await pg.wait_for_timeout(800); await chk(f'{w} consulta-gineco-acomp', '#acomp-consulta')
+                await pg.click('#acomp-consulta [data-x="acomp-criar"]'); await pg.wait_for_timeout(1200); await chk(f'{w} acompanhamento-geral-vazio')
+                await pg.click('#ac-plano [data-cx="med-add"]'); await pg.wait_for_timeout(300); await pg.fill('#acp-mn-0', 'Metronidazol 250 mg'); await pg.wait_for_timeout(1200)
+                await chk(f'{w} acompanhamento-geral')
                 await pg.goto(BASE + '#paciente-' + ps[2]['id']); await pg.wait_for_timeout(400)
                 await pg.click('main .card [data-x="nova"]'); await pg.wait_for_timeout(500); await chk(f'{w} dlg-nova-consulta', 'dialog'); await esc(); await pg.wait_for_timeout(150)
                 await pg.click('[data-aba="docs"]'); await pg.wait_for_timeout(200); await chk(f'{w} ficha-documentos')
