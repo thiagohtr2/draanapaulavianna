@@ -18,7 +18,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   `<dialog>` (`abrirDialogo`).
 - `ciclo.js` → `window.CicloCalendario`: monta os dias do ciclo (doses, controles, reta final, punção) e o HTML
   dos cartões de dia; usado pela tela da médica e pela página da paciente.
-- `paciente.html` + `portal.js` → página da paciente (acompanhamento online), endereço `site/<iniciais>`
+- `paciente.html` + `portal.js` → página da paciente (acompanhamento online), endereço `site/<nome+iniciais>` (ex.: `anapmv`)
   (`_redirects` do Netlify reescreve para `paciente.html`; o servidor dos testes imita a regra).
 - `pdf.js` → `window.DocumentosPDF` (jsPDF): motor de blocos com paginação, fontes embutidas em `assets.js`
   (subconjuntos — evite caracteres fora do Latin-1, ex.: setas e “✓”; desenhe ícones vetoriais).
@@ -61,8 +61,11 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   Etapas da paciente: `ciclo_tratamento.etapas = [{ texto, ativa, extra }]` (ausente = o padrão de etapas do
   tratamento — modelos do tipo `etapas`, v10 — ou, sem ele, as do modelo do livreto); o PDF desenha só as ativas. Os ícones da tela vêm do mesmo desenho do PDF (`DocumentosPDF.iconeSVG`).
 
-- Acompanhamento online (v11): tabela `acompanhamentos` (1 por paciente; `slug` = iniciais sem conectivos,
-  `msl`, `msl2`…; `plano` = cópia do ciclo, `info` = nome/etapas/cuidados/contatos para a página, `recado`,
+- Acompanhamento online (v11): tabela `acompanhamentos` (1 por paciente; `slug` = primeiro nome + iniciais dos
+  outros nomes, **sem hífen** e sem conectivos (pedido da dona): Ana Paula Melo Viana → `anapmv`, ou `anapaulamv`
+  se o nome for composto (`nomeLink`/`pareceComposto`: lista de compostos comuns; `opcoesLink` mostra as duas
+  leituras em “Trocar link”); repetido → `anapmv2`. O banco (v12) aceita 2–40 letras/números/hífen, o app
+  gera só letras e números. A médica pode trocar (`trocarLinkAcomp`; a página da paciente segue o `slug` novo); `plano` = cópia do ciclo, `info` = nome/etapas/cuidados/contatos para a página, `recado`,
   `ativo`, `marcacoes` e `notas` escritas pela paciente). A paciente **não tem login**: entra pelas RPCs
   `portal_entrar(slug, pin)` (PIN = 6 primeiros dígitos do CPF; 5 erros → espera 15 min; sessão de 30 dias
   em `acompanhamento_sessoes`, só o hash do token) e depois `portal_dados/portal_marcar/portal_nota/portal_sair`.
@@ -79,7 +82,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 ## Testes — rode antes de cada commit
 ```bash
 pip install playwright pyhanko pyhanko-certvalidator pillow && python -m playwright install chromium   # uma vez
-python testes/fluxos.py            # 148 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
+python testes/fluxos.py            # 160 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
 python testes/sobreposicao.py      # sobreposição/corte/rolagem horizontal em 7 larguras — tem que dar 0
 bash testes/assinatura/rodar.sh    # assinatura digital validada pelo pyHanko (precisa de deno e openssl)
 ```

@@ -97,7 +97,7 @@ async def main(larguras):
                 await pg.goto(BASE + '#paciente-' + pac); await pg.wait_for_timeout(600); await chk(f'{w} ficha-acomp')
                 raiz = BASE.rsplit('/', 1)[0] + '/'
                 pp = await pg.context.new_page(); pp.on('pageerror', lambda e: pg.erros.append('paciente: ' + str(e)))
-                await pp.goto(raiz + 'msl'); await pp.wait_for_timeout(700); await chk(f'{w} paciente-pin', None, pp)
+                await pp.goto(raiz + 'marianasl'); await pp.wait_for_timeout(700); await chk(f'{w} paciente-pin', None, pp)
                 await pp.fill('#pin', '000000'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(500); await chk(f'{w} paciente-pin-errado', None, pp)
                 await pp.fill('#pin', '529982'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(900)
                 await pp.click('[data-sec="hoje"] .ac-dose >> nth=0'); await pp.wait_for_timeout(500)
@@ -106,6 +106,7 @@ async def main(larguras):
                 await pg.goto(BASE + '#acompanhamento-' + pac); await pg.wait_for_timeout(700)
                 await pg.fill('#ac-recado', 'A partir de hoje, Gonal-f 150 UI. Ultrassom amanhã às 8h30.'); await pg.wait_for_timeout(1300)
                 await pg.click('#ac-plano summary'); await pg.wait_for_timeout(300); await chk(f'{w} acompanhamento-medica')
+                await pg.click('[data-x="ac-trocar-link"]'); await pg.wait_for_timeout(300); await chk(f'{w} dlg-trocar-link', 'dialog'); await esc(); await pg.wait_for_timeout(150)
                 await pp.reload(); await pp.wait_for_timeout(900); await chk(f'{w} paciente-painel-recado', None, pp)
                 await pp.close()
                 await pg.goto(BASE + '#inicio'); await pg.wait_for_timeout(500); await chk(f'{w} inicio-com-acomp')

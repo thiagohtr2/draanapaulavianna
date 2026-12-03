@@ -215,7 +215,7 @@
         }
         throw new Error('Não foi possível criar o link da paciente. Tente de novo.');
       },
-      async salvar(id, campos) { return ok(await sb.from('acompanhamentos').update(camposAcomp(campos)).eq('id', id).select(CAMPOS_ACOMP).single()); },
+      async salvar(id, campos) { conferirSlug(campos); return ok(await sb.from('acompanhamentos').update(camposAcomp(campos)).eq('id', id).select(CAMPOS_ACOMP).single()); },
       // uma dose por vez (a paciente pode estar marcando outra ao mesmo tempo)
       async marcar(id, chave, feito) { return ok(await sb.rpc('acompanhamento_marcar', { p_id: id, p_chave: chave, p_feito: !!feito })) || {}; }
     };
@@ -240,15 +240,23 @@
 
   const normTxt = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-  // link da paciente: iniciais (2 a 10 letras) e, se já houver outra igual, um número (msl, msl2, msl3…)
+  // link da paciente: primeiro nome (ou o nome composto) + iniciais dos outros nomes, sem hífen
+  // (anapmv, anapaulamv) e, se já houver outro igual, um número (anapmv2…). A médica pode escolher outro.
   const SLUGS_RESERVADOS = ['assets', 'vendor', 'supabase', 'testes', 'index', 'paciente'];
-  const baseSlug = b => { const x = normTxt(b).replace(/[^a-z]/g, '').slice(0, 10); return x.length >= 2 ? x : (x + 'pc').slice(0, 2); };
+  const normSlug = s => normTxt(s).replace(/[^a-z0-9]+/g, '').replace(/^[^a-z]+/, '').slice(0, 40);
+  const slugValido = s => typeof s === 'string' && /^[a-z][a-z0-9]{1,39}$/.test(s);
+  const baseSlug = b => { const x = normSlug(b); return x.length >= 2 ? x.slice(0, 36) : 'ciclo'; };
   function proximoSlug(base, usados) {
     for (let i = 1; i < 1000; i++) { const s = i === 1 ? base : base + i; if (!usados.includes(s) && !SLUGS_RESERVADOS.includes(s)) return s; }
-    throw new Error('Não há link livre para estas iniciais.');
+    throw new Error('Não há link livre para este nome.');
+  }
+  function conferirSlug(c) {
+    if (c.slug === undefined) return;
+    if (SLUGS_RESERVADOS.includes(c.slug)) throw new Error('Esse nome é usado pelo próprio site. Escolha outro.');
+    if (!slugValido(c.slug)) throw new Error('Use de 2 a 40 letras ou números, começando por uma letra.');
   }
   // o que a médica grava (as marcações e anotações da paciente só mudam uma a uma)
-  const camposAcomp = c => Object.fromEntries(['plano', 'info', 'recado', 'ativo', 'consulta_id'].filter(k => c[k] !== undefined).map(k => [k, c[k]]));
+  const camposAcomp = c => Object.fromEntries(['plano', 'info', 'recado', 'ativo', 'consulta_id', 'slug'].filter(k => c[k] !== undefined).map(k => [k, c[k]]));
 
   function traduzErro(e) {
     const m = (e && (e.message || e.error_description)) || String(e);
@@ -259,6 +267,8 @@
       [/Password should be at least/i, 'A senha precisa ter pelo menos 8 caracteres.'],
       [/rate limit/i, 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'],
       [/Failed to fetch|NetworkError|Load failed/i, 'Sem conexão com o servidor. Verifique a internet e tente de novo.'],
+      [/acompanhamentos_slug_key/i, 'Este link já é de outra paciente. Escolha outro.'],
+      [/acompanhamentos_slug_check/i, 'Use de 2 a 40 letras ou números, começando por uma letra.'],
       [/violates foreign key.*consultas/i, 'Esta paciente ou clínica tem consultas registradas e não pode ser excluída.'],
       [/violates foreign key/i, 'Há registros ligados a este item; ele não pode ser excluído.']
     ];
@@ -376,6 +386,8 @@
       },
       async salvar(id, campos) {
         const x = lerAc(); const a = x.lista.find(y => y.id === id); if (!a) throw new Error('Acompanhamento não encontrado.');
+        conferirSlug(campos);
+        if (campos.slug !== undefined && x.lista.some(y => y.slug === campos.slug && y.id !== id)) throw new Error('Este link já é de outra paciente. Escolha outro.');
         Object.assign(a, camposAcomp(campos), { atualizado_em: agora() });
         if (campos.ativo === false) Object.keys(x.sessoes).forEach(t => { if (x.sessoes[t].id === id) delete x.sessoes[t]; });
         gravarAc(x); return tick(a);
@@ -389,7 +401,7 @@
     const CHAVE_OK = /^[0-9a-z|:._-]{3,90}$/;
     const portal = {
       async entrar(slug, pin) {
-        const x = lerAc(); slug = String(slug || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20); pin = String(pin || '').replace(/\D/g, '');
+        const x = lerAc(); slug = String(slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40); pin = String(pin || '').replace(/\D/g, '');
         if (!slug) return tick({ erro: 'link' });
         const t = (x.tentativas[slug] || []).filter(e => Date.now() - e < 15 * 60e3);
         if (t.length >= 5) return tick({ erro: 'bloqueado' });

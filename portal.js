@@ -21,7 +21,7 @@
   const slug = (() => {
     const seg = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
     const v = seg && !/\.html?$/i.test(seg) ? seg : (new URLSearchParams(location.search).get('p') || location.hash.replace(/^#/, ''));
-    return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
+    return String(v || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
   })();
   const CHAVE = 'apv-acomp-' + slug;
   const lerToken = () => { try { return localStorage.getItem(CHAVE) || sessionStorage.getItem(CHAVE) || ''; } catch (e) { return ''; } };
@@ -213,13 +213,20 @@
     if (rascunho !== null) { const n = $('#nota-hoje'); if (n) { n.value = rascunho; n.focus({ preventScroll: true }); } }
     if (chave) { const b = $(`[data-sec="${sec}"] [data-chave="${CSS.escape(chave)}"]`) || $(`[data-chave="${CSS.escape(chave)}"]`); if (b) b.focus({ preventScroll: true }); }
   }
+  // a equipe trocou o link: quem já estava conectada vai para o endereço novo
+  function linkMudou() {
+    if (!D || !D.slug || D.slug === slug) return false;
+    try { const lembrar = !!localStorage.getItem(CHAVE); esquecerToken(); (lembrar ? localStorage : sessionStorage).setItem('apv-acomp-' + D.slug, token); } catch (e) { /* segue sem guardar */ }
+    location.replace(new URL(D.slug, location.href).href);
+    return true;
+  }
   function sessaoTerminou() { esquecerToken(); token = ''; D = null; telaPin('Sua sessão terminou. Digite de novo os números do CPF.'); }
 
   async function recarregar() {
     if (!token || Date.now() - carregadoEm < 20000) return;
     try {
       const r = await DB.portal.dados(token);
-      if (r.dados) { D = r.dados; carregadoEm = Date.now(); if (!document.activeElement || !document.activeElement.matches('textarea')) redesenhar('', ''); }
+      if (r.dados) { D = r.dados; carregadoEm = Date.now(); if (linkMudou()) return; if (!document.activeElement || !document.activeElement.matches('textarea')) redesenhar('', ''); }
       else if (r.erro === 'sessao') sessaoTerminou();
     } catch (e) { /* tenta de novo na próxima vez */ }
   }
@@ -232,7 +239,7 @@
       root.innerHTML = `<main class="auth portal-entrar" id="main"><div class="box">${marca}<p class="muted" role="status">Carregando o seu acompanhamento…</p></div></main>`;
       try {
         const r = await DB.portal.dados(token);
-        if (r.dados) { D = r.dados; carregadoEm = Date.now(); return painel(true); }
+        if (r.dados) { D = r.dados; carregadoEm = Date.now(); if (linkMudou()) return; return painel(true); }
       } catch (e) { telaPin(e.message || ''); return; }
       esquecerToken(); token = '';
     }

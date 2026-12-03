@@ -701,3 +701,43 @@ grant execute on function public.portal_marcar(text, text, boolean) to anon, aut
 grant execute on function public.portal_nota(text, text, text) to anon, authenticated;
 grant execute on function public.portal_sair(text) to anon, authenticated;
 grant execute on function public.acompanhamento_marcar(uuid, text, boolean) to authenticated;
+
+-- =====================================================================
+--  v12 — link da paciente com o primeiro nome e as iniciais do sobrenome
+--  (mariana-sl, mariana-sl2…); a médica também pode trocar o link
+--  (letras, números e hífen, de 2 a 40 caracteres).
+-- =====================================================================
+alter table public.acompanhamentos drop constraint if exists acompanhamentos_slug_check;
+alter table public.acompanhamentos add constraint acompanhamentos_slug_check
+  check (length(slug) between 2 and 40 and slug ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$');
+
+create or replace function public.portal_entrar(p_slug text, p_pin text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_slug   text := lower(left(regexp_replace(coalesce(p_slug, ''), '[^a-zA-Z0-9-]', '', 'g'), 40));
+  v_pin    text := left(regexp_replace(coalesce(p_pin, ''), '\D', '', 'g'), 11);
+  v_falhas integer;
+  v_a      public.acompanhamentos;
+  v_cpf    text;
+  v_token  text;
+begin
+  if v_slug = '' then return jsonb_build_object('erro', 'link'); end if;
+  delete from public.acompanhamento_tentativas where em < now() - interval '1 day';
+  select count(*) into v_falhas from public.acompanhamento_tentativas where slug = v_slug and em > now() - interval '15 minutes';
+  if v_falhas >= 5 then return jsonb_build_object('erro', 'bloqueado'); end if;
+  select a.* into v_a from public.acompanhamentos a where a.slug = v_slug and a.ativo;
+  if v_a.id is not null then
+    select regexp_replace(p.cpf, '\D', '', 'g') into v_cpf from public.pacientes p where p.id = v_a.paciente_id;
+  end if;
+  if v_a.id is null or length(coalesce(v_cpf, '')) < 6 or length(v_pin) <> 6 or v_pin <> left(v_cpf, 6) then
+    insert into public.acompanhamento_tentativas (slug) values (v_slug);
+    return jsonb_build_object('erro', case when v_falhas + 1 >= 5 then 'bloqueado' else 'pin' end, 'restam', greatest(0, 4 - v_falhas));
+  end if;
+  delete from public.acompanhamento_tentativas where slug = v_slug;
+  delete from public.acompanhamento_sessoes where expira_em < now();
+  v_token := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  insert into public.acompanhamento_sessoes (token_hash, acompanhamento_id, expira_em)
+    values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), v_a.id, now() + interval '30 days');
+  update public.acompanhamentos set paciente_viu_em = now() where id = v_a.id;
+  return jsonb_build_object('token', v_token, 'dados', public.portal_payload(v_a));
+end $$;
