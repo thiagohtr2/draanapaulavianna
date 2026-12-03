@@ -46,6 +46,10 @@ não seja um arquivo abre `paciente.html`.
   trazidos, hipótese, conduta) — com ditado por voz e **Padrões**. O padrão “Roteiro da consulta” traz os
   tópicos prontos para preencher. Rascunhos antigos, com um campo para cada parte, são reunidos nas
   anotações ao abrir; consultas finalizadas continuam como foram registradas.
+- **Anotações anteriores** ao lado do campo (no celular, acima dele): num retorno, aparecem as anotações
+  das consultas anteriores da **mesma área** (retorno de fertilidade → consultas de fertilidade; retorno
+  de ginecologia → de ginecologia), da mais recente para a mais antiga, com data, nº do retorno, clínica
+  e adendos. Dá para recolher e, se precisar, “Mostrar também as outras áreas”. Só leitura.
 - **Modelos** (menu): prescrições prontas, pacotes de exames, atestados e textos padrão
   das anotações da consulta, das orientações e da ficha. Os textos antigos de cada parte (exame físico,
   conduta…) continuam valendo e entram nas anotações com o rótulo (“Exame físico: …”).

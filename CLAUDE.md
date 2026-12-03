@@ -47,7 +47,9 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 - Registro da consulta: **um campo só**, `registro.anotacoes` (pedido da médica). Os campos antigos
   (motivo, hda, exame_fisico, conduta…) só existem em consultas antigas: o rascunho os junta nas anotações
   ao abrir (`juntarCamposAntigos`); a finalizada mostra como foi gravada. Textos padrão antigos valem nas
-  anotações (`campoDoPadrao`).
+  anotações (`campoDoPadrao`). Ao lado do campo (acima, no celular) ficam as **anotações anteriores da mesma
+  área** (`desenharAnteriores`: consultas da paciente com data anterior, mais recente primeiro, com adendos;
+  “outras áreas” só se ela pedir). Só leitura; troca junto com a área/data da consulta.
 - Área da consulta (Ginecológica, Obstétrica, Fertilidade, Planejamento familiar, Climatério, Outra) é
   separada do atendimento (Primeira consulta / Retorno / Procedimento); o nº do retorno é **calculado** por
   área (`rotulosConsultas`), nunca gravado.
@@ -82,7 +84,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 ## Testes — rode antes de cada commit
 ```bash
 pip install playwright pyhanko pyhanko-certvalidator pillow && python -m playwright install chromium   # uma vez
-python testes/fluxos.py            # 160 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
+python testes/fluxos.py            # 176 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
 python testes/sobreposicao.py      # sobreposição/corte/rolagem horizontal em 7 larguras — tem que dar 0
 bash testes/assinatura/rodar.sh    # assinatura digital validada pelo pyHanko (precisa de deno e openssl)
 ```

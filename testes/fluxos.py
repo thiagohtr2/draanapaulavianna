@@ -51,6 +51,26 @@ async def rodar(b, BASE, W):
     await pg.goto(BASE + '#consulta-' + rasc); await pg.wait_for_timeout(700)
     # ---- um campo só para toda a consulta
     T.check(await pg.locator('#r-anot').count() == 1 and await pg.locator('#r-motivo, #r-hda, #r-ef, #r-eg, #r-res, #r-cond, #r-pa').count() == 0, 'consulta com um campo só para as anotações')
+    # ---- anotações anteriores da mesma área, ao lado (tela larga) ou acima (celular) do campo
+    ant = pg.locator('#anot-ant')
+    itens = [x.replace('\n', ' ') for x in await ant.locator('.ant-item').all_inner_texts()]
+    T.check(await ant.locator('details[open]').count() == 1 and 'Fertilidade · 2 consultas' in await ant.locator('summary').inner_text(), 'retorno mostra as anotações anteriores da mesma área, abertas')
+    T.check(len(itens) == 2 and '1º retorno' in itens[0] and 'Indução da ovulação' in itens[0] and 'Primeira consulta' in itens[1] and 'Desejo de engravidar' in itens[1] and 'corrimento' not in ' '.join(itens),
+            'anteriores: mais recente primeiro, com os campos das consultas antigas', ' / '.join(i[:60] for i in itens))
+    ba, bt = await ant.bounding_box(), await pg.locator('#r-anot').bounding_box()
+    T.check(ba['x'] > bt['x'] + bt['width'] - 1 if W >= 1200 else ba['y'] + ba['height'] <= bt['y'], 'anteriores ao lado do campo na tela larga e acima no celular', f"{ba} {bt}")
+    await ant.locator('summary').click(); await pg.wait_for_timeout(150)
+    T.check(await ant.locator('details[open]').count() == 0 and not await pg.evaluate("document.getElementById('anot-layout').classList.contains('com-ant')"), 'anteriores recolhem e o campo volta a ocupar a largura')
+    await ant.locator('summary').click(); await pg.wait_for_timeout(150)
+    # barra “Documentos / Finalizar consulta” presa embaixo, sem vão: colada no menu (celular) ou no fim da tela
+    vaos = []
+    for y in ('document.documentElement.scrollHeight / 2', 'document.documentElement.scrollHeight'):
+        await pg.evaluate(f'window.scrollTo(0, {y})'); await pg.wait_for_timeout(200)
+        bb = await pg.locator('.bottombar').bounding_box()
+        fim = (await pg.locator('.bottomnav').bounding_box())['y'] if W < 1024 else 900
+        vaos.append(round(fim - (bb['y'] + bb['height']), 1))
+    T.check(all(abs(v) < 1 for v in vaos), 'barra de ações presa embaixo, sem vão por onde a página apareça', str(vaos))
+    await pg.evaluate('window.scrollTo(0, 0)')
     await pg.click('[data-padrao="anotacoes"]'); await pg.wait_for_timeout(300)
     await pg.click('dialog[open] .pad-item:has-text("Exame ginecológico normal") [data-usar][data-modo="add"]'); await pg.wait_for_timeout(300)
     T.check('Exame ginecológico: Vulva e vagina' in await pg.input_value('#r-anot'), 'textos padrão antigos entram nas anotações, com o rótulo')
@@ -62,6 +82,16 @@ async def rodar(b, BASE, W):
     tx = await pg.input_value('#r-anot')
     tem_antigo = await pg.evaluate(f"DB.consultas.get('{antiga}').then(c=>'motivo' in c.registro)")
     T.check('Queixa: Dor pélvica.' in tx and 'PA 120x80' in tx and 'Conduta: USG.' in tx and not tem_antigo, 'rascunho antigo: campos reunidos nas anotações', tx.replace('\n', ' | '))
+    # esta é de ginecologia: nenhuma anterior na área; as de fertilidade só se ela pedir
+    sm = (await ant.locator('summary').inner_text()).replace('\n', ' ')
+    T.check('Ginecologia · nenhuma' in sm and await ant.locator('details[open]').count() == 0, 'outra área: sem anotações anteriores dela, recolhido', sm)
+    await ant.locator('summary').click(); await pg.wait_for_timeout(150)
+    await ant.locator('[data-ant-outras]').check(); await pg.wait_for_timeout(150)
+    itens = [x.replace('\n', ' ') for x in await ant.locator('.ant-item').all_inner_texts()]
+    T.check(len(itens) == 3 and 'Fertilidade · 2º retorno' in itens[0] and 'Em andamento' in itens[0], '“Mostrar também as outras áreas” traz as de fertilidade, com a área', ' / '.join(i[:50] for i in itens))
+    await pg.select_option('#c-area', 'Fertilidade'); await pg.wait_for_timeout(250)
+    sm = (await ant.locator('summary').inner_text()).replace('\n', ' ')
+    T.check('Fertilidade · 3 consultas' in sm and await ant.locator('details[open]').count() == 1 and await ant.locator('[data-ant-outras]').count() == 0, 'trocar a área troca as anotações anteriores', sm)
     await pg.click('[data-x="excluir"]'); await pg.wait_for_timeout(300); await pg.click('dialog[open] [data-ok]'); await pg.wait_for_timeout(700)
     await pg.goto(BASE + '#consulta-' + rasc); await pg.wait_for_timeout(700)
     await pg.fill('#c-serv', 'Retorno de fertilidade'); await pg.wait_for_timeout(250)

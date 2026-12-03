@@ -771,7 +771,7 @@
       ${cabecalhoConsulta(`<span id="savestate" class="savestate" role="status">Rascunho salvo</span>`)}
       <div class="consulta-grid">
         <nav class="secnav" aria-label="Seções da consulta">${SECOES.map(([id, t]) => `<a href="#${id}" data-sec="${id}" ${id === 's-ciclo' && !fert ? 'hidden' : ''}><span class="dot" aria-hidden="true"></span>${t}</a>`).join('')}</nav>
-        <form id="f-consulta" novalidate autocomplete="off">
+        <form id="f-consulta" class="com-barra" novalidate autocomplete="off">
           <div class="card" style="margin-bottom:12px">
             <div class="grid grid-2 grid-4">
               ${campo('Clínica', `<select id="c-cl" name="clinica_id">${S.clinicas.filter(c => c.ativa !== false || c.id === C.clinica_id).map(c => `<option value="${esc(c.id)}" ${c.id === C.clinica_id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`)}
@@ -783,7 +783,7 @@
             <div style="margin-top:12px">${resumoFicha()}</div>
           </div>
           ${sec(0, `<p class="muted small">Um campo só para tudo: queixa, história, exame, exames trazidos, hipótese, conduta. “Padrões” insere seus textos prontos e o microfone dita por voz.</p>
-            <div style="margin-top:12px">${areaTexto('r-anot', 'registro.anotacoes', r.anotacoes, { rot: 'Anotações', linhas: 14, ph: 'Queixa, história, exame físico, resultados, hipótese, conduta, retorno…' })}</div>`)}
+            <div class="anot-layout" id="anot-layout"><div class="anot-ant" id="anot-ant" hidden></div><div class="anot-campo">${areaTexto('r-anot', 'registro.anotacoes', r.anotacoes, { rot: 'Anotações', linhas: 14, ph: 'Queixa, história, exame físico, resultados, hipótese, conduta, retorno…' })}</div></div>`)}
           ${sec(1, `<p class="muted small">Medicações, controles e a data do procedimento deste ciclo. Ficam no prontuário, passam para a próxima consulta de fertilidade e montam o livreto da paciente: calendário de medicações, reta final, jejum e orientações.</p><div id="ciclo-corpo" style="margin-top:12px"></div>`)}
           ${sec(2, `<p class="muted small">Cada documento é salvo na ficha da paciente, com data e hora, assim que você gera o PDF. Você pode emitir quantos precisar.</p>
             <div id="docs-lista" style="margin-top:12px"></div>
@@ -798,7 +798,8 @@
         </form>
       </div>`;
     const f = $('#f-consulta', main);
-    mostrarCiclo(); marcarSecoes(); desenharDocsConsulta(); abrirEditorConsulta(); atualizarFaturamento(null);
+    ANT = { outras: false, todas: false, aberto: null };
+    mostrarCiclo(); marcarSecoes(); desenharDocsConsulta(); abrirEditorConsulta(); atualizarFaturamento(null); desenharAnteriores();
     if (juntou) { agendarSalvar(); toast('Os campos desta consulta foram reunidos no campo único de anotações.'); }
     $('#s-ciclo', main).addEventListener('ciclo-redesenhar', () => desenharCicloConsulta());
     $('#c-valor').addEventListener('blur', e => { if (e.target.value.trim()) e.target.value = fmtValor(parseValor(e.target.value)); });
@@ -807,8 +808,8 @@
       const el = e.target;
       if (el.closest('#doc-editor')) return;
       if (el.name && el.name.startsWith('registro.')) { const k = el.name.slice(9); C.registro[k] = el.type === 'checkbox' ? el.checked : el.value; }
-      else if (el.name === 'tipo' || el.name === 'area') { C[el.name] = el.value; const rc = $('#ctx-selo'); if (rc) rc.innerHTML = seloArea(rotuloDaConsulta().area, rotuloDaConsulta().rotulo); if (el.name === 'area') mostrarCiclo(); }
-      else if (el.name === 'data') { if (el.value) C.data = new Date(el.value).toISOString(); }
+      else if (el.name === 'tipo' || el.name === 'area') { C[el.name] = el.value; const rc = $('#ctx-selo'); if (rc) rc.innerHTML = seloArea(rotuloDaConsulta().area, rotuloDaConsulta().rotulo); if (el.name === 'area') { mostrarCiclo(); ANT = { outras: false, todas: false, aberto: null }; } desenharAnteriores(); }
+      else if (el.name === 'data') { if (el.value) { C.data = new Date(el.value).toISOString(); desenharAnteriores(); } }
       else if (el.name === 'plano' || el.name === 'servico') { C[el.name] = el.value; atualizarFaturamento(el.name); }
       else if (el.name === 'valor') { C.valor = parseValor(el.value); atualizarFaturamento('valor'); }
       else if (el.name === 'clinica_id') { C.clinica_id = el.value; atualizarFaturamento('clinica'); if (!CP.clinicas.includes(el.value)) DB.pacientes.vincular(CP.id, el.value).then(() => CP.clinicas.push(el.value)).catch(falha); }
@@ -881,6 +882,43 @@
       descartar: () => { delete C.registro.doc_rascunho; agendarSalvar(); box.innerHTML = ''; marcarSecoes(); }
     });
     if (focar) box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  // Anotações anteriores da mesma área (retorno de fertilidade → consultas de fertilidade…), para ler
+  // sem sair da consulta. Tela larga: ao lado do campo; celular: acima, recolhível. Só leitura.
+  let ANT = { outras: false, todas: false, aberto: null };
+  const ANT_LIMITE = 3;
+  const textoAnotacoes = r => [String((r || {}).anotacoes || '').trim(), textoDosCamposAntigos(r || {})].filter(Boolean).join('\n');
+  function desenharAnteriores() {
+    const box = $('#anot-ant'), lay = $('#anot-layout'); if (!box || !lay) return;
+    const area = areaDe(C), quando = new Date(C.data), curto = visualArea(area).curto;
+    const rot = rotulosConsultas([...CONS_PAC.filter(c => c.id !== C.id), C]);
+    const antes = CONS_PAC.filter(c => c.id !== C.id && new Date(c.data) < quando).sort((a, b) => new Date(b.data) - new Date(a.data));
+    const daArea = antes.filter(c => areaDe(c) === area), nOutras = antes.length - daArea.length;
+    if (!antes.length) { box.hidden = true; box.innerHTML = ''; lay.classList.remove('com-ant'); return; }
+    if (ANT.aberto === null) ANT.aberto = daArea.length > 0;
+    const lista = ANT.outras ? antes : daArea, vis = ANT.todas ? lista : lista.slice(0, ANT_LIMITE);
+    const item = c => {
+      const rt = rot[c.id] || {}, cl = clinicaPorId(c.clinica_id), t = textoAnotacoes(c.registro), ads = c.adendos || [];
+      return `<li class="ant-item"><p class="ant-cab"><b>${fmtData(c.data)}</b><span>${esc(rt.area !== area ? `${visualArea(rt.area).curto} · ${rt.rotulo}` : rt.rotulo)}</span>${cl ? `<span>${esc(cl.nome)}</span>` : ''}${c.status === 'rascunho' ? '<span class="chip warn">Em andamento</span>' : ''}</p>
+        ${t ? `<p class="ant-texto wrap-any">${esc(t)}</p>` : '<p class="small muted">Sem anotações registradas.</p>'}
+        ${ads.map(a => `<div class="adendo ant-adendo"><p class="small muted">Adendo de ${fmtData(a.em)} às ${fmtHora(a.em)}</p><p class="ant-texto wrap-any">${esc(a.texto)}</p></div>`).join('')}</li>`;
+    };
+    box.hidden = false;
+    box.innerHTML = `<details class="ant" ${ANT.aberto ? 'open' : ''}>
+      <summary><span class="ant-tit"><b>Anotações anteriores</b><span class="ant-qtd">${esc(curto)} · ${daArea.length ? `${daArea.length} ${daArea.length === 1 ? 'consulta' : 'consultas'}` : 'nenhuma'}</span></span>${ICON.down.replace('<svg', '<svg class="tog"')}</summary>
+      <div class="ant-corpo" tabindex="0" role="region" aria-label="Anotações anteriores de ${esc(curto)}">
+        ${nOutras ? `<label class="check ant-filtro"><input type="checkbox" data-ant-outras ${ANT.outras ? 'checked' : ''}><span>Mostrar também as outras áreas (${nOutras})</span></label>` : ''}
+        ${lista.length ? `<ol class="ant-lista">${vis.map(item).join('')}</ol>` : `<p class="small muted">Nenhuma consulta anterior nesta área (${esc(curto)}).</p>`}
+        ${lista.length > vis.length ? `<button type="button" class="btn btn-quiet ant-mais" data-ant-mais>Mostrar ${lista.length - vis.length === 1 ? 'a mais antiga' : `as outras ${lista.length - vis.length}`}</button>` : ''}
+      </div></details>`;
+    const det = box.querySelector('details');
+    lay.classList.toggle('com-ant', det.open);
+    det.addEventListener('toggle', () => { ANT.aberto = det.open; lay.classList.toggle('com-ant', det.open); });
+    const ou = box.querySelector('[data-ant-outras]');
+    if (ou) ou.addEventListener('change', () => { ANT.outras = ou.checked; desenharAnteriores(); const n = $('[data-ant-outras]'); if (n) n.focus(); });
+    const mais = box.querySelector('[data-ant-mais]');
+    if (mais) mais.addEventListener('click', () => { ANT.todas = true; const n = vis.length; desenharAnteriores(); const li = $$('#anot-ant .ant-item')[n]; if (li) { li.setAttribute('tabindex', '-1'); li.focus(); } });
   }
 
   function marcarSecoes() { $$('.secnav a').forEach(a => { const s = SECOES.find(x => x[0] === a.dataset.sec); a.classList.toggle('filled', !!s[2](C.registro, C)); }); }

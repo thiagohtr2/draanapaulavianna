@@ -64,7 +64,19 @@ async def main(larguras):
                 await pg.goto(BASE + '#valores'); await pg.wait_for_timeout(300); await pg.click('[data-vid] >> nth=0'); await pg.wait_for_timeout(300); await chk(f'{w} dlg-valor', 'dialog'); await esc(); await pg.wait_for_timeout(150)
                 await pg.goto(BASE + '#consulta-' + fin); await pg.wait_for_timeout(400)
                 await pg.click('[data-x="fat-editar"]'); await pg.wait_for_timeout(300); await chk(f'{w} dlg-faturamento', 'dialog'); await esc(); await pg.wait_for_timeout(150)
+                # anotações anteriores: outras áreas, adendo e palavra comprida
+                gin = await pg.evaluate("""rasc => DB.consultas.get(rasc).then(async c => {
+                  const fins = (await DB.consultas.list({ pacienteId: c.paciente_id })).filter(x => x.status === 'finalizada');
+                  await DB.consultas.adendo(fins[0].id, 'Resultado do exame: ' + 'A'.repeat(90) + ' sem alterações.');
+                  return DB.consultas.save({ paciente_id: c.paciente_id, clinica_id: c.clinica_id, tipo: 'Retorno', area: 'Ginecológica', plano: 'Particular', data: new Date().toISOString(), status: 'rascunho', registro: { anotacoes: 'Retorno.' }, prescricao: [], exames: [], orientacoes: '', adendos: [] });
+                }).then(x => x.id)""", rasc)
+                await pg.goto(BASE + '#consulta-' + gin); await pg.wait_for_timeout(500)
+                await pg.click('#anot-ant summary'); await pg.wait_for_timeout(150)
+                await pg.check('#anot-ant [data-ant-outras]'); await pg.wait_for_timeout(150)
+                await chk(f'{w} consulta-anteriores', '#s-anot')
+                await pg.evaluate(f"DB.consultas.remove('{gin}')")
                 await pg.goto(BASE + '#consulta-' + rasc); await pg.wait_for_timeout(400)
+                await chk(f'{w} consulta-anteriores-area', '#s-anot')
                 for tp, mod in [('orientacoes', 'Transfer'), ('orcamento', 'FIV')]:
                     await pg.click(f'[data-x="doc-novo"][data-tipo="{tp}"]'); await pg.wait_for_timeout(250)
                     if await pg.locator('dialog[open]').count(): await pg.click('dialog[open] .btn-danger'); await pg.wait_for_timeout(250)
