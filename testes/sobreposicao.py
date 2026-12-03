@@ -27,7 +27,8 @@ DETECT = r"""(root) => {
   for (const e of els) {
     if (e.matches('button, .chip, .btn, .title, h1, h2, h3, .label, .field > span, .stat b, .valor') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') out.push('CORTADO: ' + name(e));
     const p = e.closest('.card, .row, .rx, dialog .dlg, .pad-item, .summary-card, .orc-item, .assin-box, .orc-total, .area-selo');
-    if (p && p !== e) { const pr = p.getBoundingClientRect(), r = e.getBoundingClientRect(); if (r.right > pr.right + 1 || r.left < pr.left - 1) out.push('VAZA DO CARTÃO: ' + name(e)); }
+    // (o que está dentro de uma faixa que desliza para o lado conta só a parte visível)
+    if (p && p !== e) { const pr = p.getBoundingClientRect(), r = rects[els.indexOf(e)]; if (r.right > r.left && (r.right > pr.right + 1 || r.left < pr.left - 1)) out.push('VAZA DO CARTÃO: ' + name(e)); }
   }
   const W = document.documentElement.clientWidth; if (document.documentElement.scrollWidth > W) out.push('ROLAGEM HORIZONTAL ' + document.documentElement.scrollWidth + '>' + W);
   return [...new Set(out)];

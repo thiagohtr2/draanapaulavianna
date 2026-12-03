@@ -80,6 +80,12 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 - Responsivo de 320 a 1920 px, mobile-first, alvos de toque ≥ 44 px, acessível (rótulos, foco, contraste).
 - **Nenhum elemento pode sobrepor outro** em nenhuma tela ou largura. Use os tokens de `styles.css`.
 - Visual: vinho `#6D1A36`, fundo rosado, detalhes cobre; títulos Cormorant/Italiana, texto Jost.
+- Botões (pedido da dona): cantos de 12 px (`--r-btn`), 46 px de altura; botão de acrescentar **sem “+”**, só o
+  nome (`.btn-add`, faixa tracejada de largura toda). Grupos de botões **nunca quebram em várias linhas**:
+  `.acoes-trio` (duas secundárias lado a lado + a principal embaixo no celular), `.acoes-par` (metade cada),
+  atalhos (`.ciclo-chips`) numa faixa que desliza para o lado. Botões sempre com margem dos campos.
+- Etapas da consulta (`.secnav`): faixa numerada no celular e coluna fixa no computador; a etapa da tela fica
+  marcada (`aria-current="step"`, `etapaAtual`) e as preenchidas em cobre (`marcarSecoes`).
 
 ## Testes — rode antes de cada commit
 ```bash
