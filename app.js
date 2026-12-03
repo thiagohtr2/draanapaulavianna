@@ -771,7 +771,7 @@
       ${cabecalhoConsulta(`<span id="savestate" class="savestate" role="status">Rascunho salvo</span>`)}
       <div class="consulta-grid">
         <nav class="secnav" aria-label="Seções da consulta">${SECOES.map(([id, t]) => `<a href="#${id}" data-sec="${id}" ${id === 's-ciclo' && !fert ? 'hidden' : ''}><span class="dot" aria-hidden="true"></span>${t}</a>`).join('')}</nav>
-        <form id="f-consulta" novalidate autocomplete="off">
+        <form id="f-consulta" class="com-barra" novalidate autocomplete="off">
           <div class="card" style="margin-bottom:12px">
             <div class="grid grid-2 grid-4">
               ${campo('Clínica', `<select id="c-cl" name="clinica_id">${S.clinicas.filter(c => c.ativa !== false || c.id === C.clinica_id).map(c => `<option value="${esc(c.id)}" ${c.id === C.clinica_id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`)}

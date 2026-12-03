@@ -276,9 +276,17 @@ details.sec > .body { padding: 0 var(--s5) var(--s5); }
 .ex-list li { display: flex; align-items: center; gap: var(--s2); }
 .ex-list li input { flex: 1; }
 
-.bottombar { position: sticky; bottom: calc(var(--nav-h) + var(--safe-b) + 8px); z-index: var(--z-sticky); margin-top: var(--s5); padding: var(--s3); background: rgba(255, 255, 255, .97); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 8px 28px rgba(74, 20, 40, .14); display: flex; flex-wrap: wrap; gap: var(--s2); }
-.bottombar .btn { flex: 1 1 150px; }
-@media (min-width: 1024px) { .bottombar { bottom: var(--s4); } }
+/* barra de ações da consulta: presa embaixo, colada no menu (celular) ou no fim da tela (computador),
+   de ponta a ponta — sem vão por onde a página apareça rolando */
+.bottombar { position: fixed; z-index: var(--z-sticky); left: 0; right: 0; bottom: calc(var(--nav-h) + var(--safe-b)); margin: 0; padding: var(--s2) var(--gutter); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(74, 20, 40, .07); display: flex; gap: var(--s2); }
+.bottombar .btn { flex: 1 1 0; min-width: 0; padding: 0 var(--s3); }
+.com-barra { padding-bottom: 76px; }
+html:has(.bottombar) { scroll-padding-bottom: calc(var(--nav-h) + var(--safe-b) + 76px); }
+@media (min-width: 1024px) {
+  .bottombar { left: 260px; bottom: 0; padding: var(--s3) max(var(--gutter), calc((100vw - 260px - 1180px) / 2 + var(--gutter))) calc(var(--s3) + var(--safe-b)); justify-content: flex-end; }
+  .bottombar .btn { flex: 0 1 220px; }
+  html:has(.bottombar) { scroll-padding-bottom: calc(var(--safe-b) + 84px); }
+}
 
 /* leitura de consulta finalizada */
 .read dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1) var(--s5); }

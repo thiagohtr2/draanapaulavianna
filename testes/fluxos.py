@@ -62,6 +62,15 @@ async def rodar(b, BASE, W):
     await ant.locator('summary').click(); await pg.wait_for_timeout(150)
     T.check(await ant.locator('details[open]').count() == 0 and not await pg.evaluate("document.getElementById('anot-layout').classList.contains('com-ant')"), 'anteriores recolhem e o campo volta a ocupar a largura')
     await ant.locator('summary').click(); await pg.wait_for_timeout(150)
+    # barra “Documentos / Finalizar consulta” presa embaixo, sem vão: colada no menu (celular) ou no fim da tela
+    vaos = []
+    for y in ('document.documentElement.scrollHeight / 2', 'document.documentElement.scrollHeight'):
+        await pg.evaluate(f'window.scrollTo(0, {y})'); await pg.wait_for_timeout(200)
+        bb = await pg.locator('.bottombar').bounding_box()
+        fim = (await pg.locator('.bottomnav').bounding_box())['y'] if W < 1024 else 900
+        vaos.append(round(fim - (bb['y'] + bb['height']), 1))
+    T.check(all(abs(v) < 1 for v in vaos), 'barra de ações presa embaixo, sem vão por onde a página apareça', str(vaos))
+    await pg.evaluate('window.scrollTo(0, 0)')
     await pg.click('[data-padrao="anotacoes"]'); await pg.wait_for_timeout(300)
     await pg.click('dialog[open] .pad-item:has-text("Exame ginecológico normal") [data-usar][data-modo="add"]'); await pg.wait_for_timeout(300)
     T.check('Exame ginecológico: Vulva e vagina' in await pg.input_value('#r-anot'), 'textos padrão antigos entram nas anotações, com o rótulo')
