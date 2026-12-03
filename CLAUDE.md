@@ -79,7 +79,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 ## Testes — rode antes de cada commit
 ```bash
 pip install playwright pyhanko pyhanko-certvalidator pillow && python -m playwright install chromium   # uma vez
-python testes/fluxos.py            # 146 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
+python testes/fluxos.py            # 148 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
 python testes/sobreposicao.py      # sobreposição/corte/rolagem horizontal em 7 larguras — tem que dar 0
 bash testes/assinatura/rodar.sh    # assinatura digital validada pelo pyHanko (precisa de deno e openssl)
 ```

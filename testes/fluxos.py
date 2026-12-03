@@ -212,6 +212,8 @@ async def rodar(b, BASE, W):
     pp = await pg.context.new_page(); pp.erros = []; pp.on('pageerror', lambda e: pp.erros.append(str(e)))
     await pp.goto(raiz + 'msl'); await pp.wait_for_timeout(900)
     T.check(await pp.locator('#pin').count() == 1 and await pp.locator('.ac-dose').count() == 0, 'link /msl abre a página da paciente pedindo o PIN')
+    await pp.goto(raiz + 'msl/'); await pp.wait_for_timeout(900)
+    T.check(pp.url.endswith('/msl') and await pp.locator('#pin').count() == 1, 'link com barra no fim (/msl/) também abre', pp.url)
     await pp.fill('#pin', '000000'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(600)
     T.check('não conferem' in await pp.text_content('#pin-msg') and await pp.locator('.ac-dose').count() == 0, 'PIN errado é recusado')
     await pp.fill('#pin', '529982'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(1100)

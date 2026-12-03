@@ -8,6 +8,8 @@
   <meta name="theme-color" content="#FBF5F6">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
+  <script>/* site/msl/ → site/msl (com a barra no fim, os arquivos relativos não carregariam) */
+    if (/.\/+$/.test(location.pathname)) location.replace(location.pathname.replace(/\/+$/, '') + location.search + location.hash);</script>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
