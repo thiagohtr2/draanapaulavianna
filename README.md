@@ -154,8 +154,9 @@ e horário), data e horário do procedimento, jejum calculado e orientações pa
   WhatsApp e e-mail da equipe** e revise os textos clínicos. O modelo é escolhido pelo tratamento.
 
 ## Acompanhamento online (página da paciente)
-Uma página só da paciente, no celular dela, com o calendário das medicações do ciclo para ela **tocar em
-cada dose depois de usar**. A equipe acompanha e pode mudar tudo.
+Uma página só da paciente, no celular dela, com o calendário das medicações (do ciclo de fertilidade ou de
+qualquer outro tratamento) para ela **tocar em cada dose depois de usar**. A equipe acompanha e pode mudar
+tudo. É opcional: só cria quem quiser.
 - **Link com o nome**: o endereço é o site seguido do primeiro nome e das iniciais dos outros nomes, sem
   hífen e sem “de/da/dos” (Ana Paula Melo Viana → `site/anapmv`; Paula Teixeira → `site/paulat`). Se o
   nome for composto, ele entra inteiro (Ana Paula Melo Viana → `site/anapaulamv`): o app reconhece os
@@ -165,8 +166,13 @@ cada dose depois de usar**. A equipe acompanha e pode mudar tudo.
   quem já estava conectada vai sozinha para o novo.
 - **Entrada com PIN**: a paciente digita os **6 primeiros números do CPF** (o CPF precisa estar na ficha).
   Pode continuar conectada no aparelho (30 dias). Depois de 5 erros seguidos o link espera 15 minutos.
-- **Criar**: na consulta de fertilidade, em *Ciclo e livreto*, **Criar acompanhamento online** (ou pela
-  ficha da paciente). Ajustou o ciclo na consulta? **Atualizar o acompanhamento com este ciclo**.
+- **Criar**: na consulta de fertilidade, em *Ciclo e livreto*, **Criar acompanhamento online**. Nas outras
+  áreas (ginecológica, obstétrica, climatério…), o cartão **Acompanhamento online** fica no fim da consulta;
+  também dá para criar pela ficha da paciente. Ajustou o ciclo na consulta? **Atualizar o acompanhamento com
+  este ciclo**.
+- **Fora da fertilidade**: o plano é mais simples — nome do tratamento (ex.: “Tratamento da vaginose”), início,
+  medicações (dose, horários, do dia X ao dia Y), exames e retornos, e uma observação. O calendário vai até a
+  última dose e a página da paciente fala em “meu tratamento” (sem etapas do ciclo nem livreto).
   Para mandar o link: **Copiar link** ou **Enviar por WhatsApp** (a mensagem já explica o PIN).
 - **O que a paciente vê**: o dia do ciclo e a data da punção, o recado da equipe, as doses de hoje para
   marcar, uma anotação do dia (“como você está?”), os próximos ultrassons e exames, o calendário inteiro
@@ -220,15 +226,17 @@ nova “primeira consulta” reinicia a contagem. Na lista de pacientes aparece,
 Busca por nome, CPF, telefone, e-mail, convênio ou área; ordenação por nome (A–Z/Z–A), última consulta,
 clínica (agrupado), idade ou cadastro; filtros por clínica, período da última consulta, área da última consulta e convênio.
 
-## Valores e produção
-- **Clínicas → Tabela de valores**: quanto você recebe em cada clínica, por **serviço** e por **plano**
+## Financeiro (valores e produção)
+Fica numa aba só, **Financeiro**, no menu — quem não usa o site para isso não vê valores em lugar nenhum
+(o Início mostra só consultas e pacientes).
+- **Financeiro → Tabela de valores**: quanto você recebe em cada clínica, por **serviço** e por **plano**
   (ex.: “Coleta de preventivo · Unimed · R$ 45”, “Consulta + preventivo · Bradesco · R$ 150”).
   Dá para copiar a tabela de uma clínica para outra e ajustar o que for diferente.
 - **Na consulta**: o plano vem da ficha da paciente; ao escolher o serviço, o valor da tabela entra
   sozinho (e pode ser ajustado caso a caso). O valor fica gravado na consulta: mudar a tabela depois não
   altera o que já foi atendido. Em consulta finalizada, plano/serviço/valor ainda podem ser corrigidos
   (o prontuário continua protegido).
-- **Produção** (atalho no Início e em Clínicas): total a receber por período (hoje, semana, mês, mês
+- **Financeiro → Produção**: total a receber por período (hoje, semana, mês, mês
   passado, ano ou datas escolhidas), por clínica, por plano e por serviço, lista dos atendimentos,
   alerta de atendimentos sem valor e **planilha** (CSV, abre no Excel/Google Planilhas).
 
@@ -250,7 +258,7 @@ periodicamente, ou assine o plano Pro (backup diário).
 ## Estrutura
 - `index.html`, `styles.css`, `app.js` — interface
 - `pdf.js` — geração dos documentos em PDF (receituário, exames, atestado, folhetos, orçamento, registro, livreto do ciclo)
-- `ciclo.js` — calendário do ciclo (dias, doses, controles e punção) usado no acompanhamento online
+- `ciclo.js` — calendário do ciclo ou do tratamento (dias, doses, controles e punção) usado no acompanhamento online
 - `paciente.html` + `portal.js` — página da paciente (PIN e painel); `_redirects` faz o link curto `site/<nome-iniciais>`
 - `data.js` — acesso ao banco (Supabase) ou modo demonstração
 - `config.js` — URL e chave pública do Supabase

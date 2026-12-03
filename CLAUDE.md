@@ -14,8 +14,10 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 - `data.js` → `window.DB`: dois adaptadores com a MESMA API — Supabase e demonstração. Toda mudança de
   dados precisa ser feita **nos dois**.
 - `app.js` → telas, rotas por hash (`#inicio`, `#pacientes`, `#paciente-<id>`, `#consulta-<id>`,
-  `#acompanhamento-<pacienteId>`, `#modelos`, `#clinicas`, `#valores`, `#producao`, `#perfil`), diálogos com
-  `<dialog>` (`abrirDialogo`).
+  `#acompanhamento-<pacienteId>`, `#modelos`, `#clinicas`, `#financeiro`, `#perfil`), diálogos com
+  `<dialog>` (`abrirDialogo`). **Financeiro** é uma aba própria do menu (pedido da dona: muita gente não usa o
+  site para isso): `#financeiro`/`#producao` = Produção e `#valores` = Tabela de valores, abas de `cabFinanceiro`.
+  O Início **não mostra valores** (o cartão em destaque é “Consultas hoje”).
 - `ciclo.js` → `window.CicloCalendario`: monta os dias do ciclo (doses, controles, reta final, punção) e o HTML
   dos cartões de dia; usado pela tela da médica e pela página da paciente.
 - `paciente.html` + `portal.js` → página da paciente (acompanhamento online), endereço `site/<nome+iniciais>` (ex.: `anapmv`)
@@ -75,6 +77,11 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   (são da paciente); chave da marcação = `AAAA-MM-DD|medicação|HH:MM` (`CicloCalendario.chaveTxt`).
   Bloquear (`ativo=false`) apaga as sessões (trigger). No modo demonstração fica em `apv-demo-acomp`
   (Mariana: CPF 529.982.247-25 → PIN 529982).
+  **Qualquer área** pode ter acompanhamento (opcional, pedido da dona): a ficha sempre oferece; na consulta, fora
+  da fertilidade, aparece o cartão `#acomp-consulta`. Sem ciclo de fertilidade o plano é **geral**
+  (`plano.modo = 'geral'`, `planoGeral`/`ehGeral`): sem protocolo/etapas/livreto/gatilho, o nome do tratamento vai
+  em `protocolo`, e o calendário vai até a última dose (`CicloCalendario.ultimoDiaMeds`); a página da paciente
+  fala em “tratamento” em vez de “ciclo”.
 
 ## Interface — exigências da dona do projeto
 - Responsivo de 320 a 1920 px, mobile-first, alvos de toque ≥ 44 px, acessível (rótulos, foco, contraste).
@@ -90,7 +97,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 ## Testes — rode antes de cada commit
 ```bash
 pip install playwright pyhanko pyhanko-certvalidator pillow && python -m playwright install chromium   # uma vez
-python testes/fluxos.py            # 176 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
+python testes/fluxos.py            # 190 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
 python testes/sobreposicao.py      # sobreposição/corte/rolagem horizontal em 7 larguras — tem que dar 0
 bash testes/assinatura/rodar.sh    # assinatura digital validada pelo pyHanko (precisa de deno e openssl)
 ```

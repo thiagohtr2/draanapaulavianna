@@ -72,9 +72,11 @@ main[tabindex="-1"]:focus, h1[tabindex="-1"]:focus { outline: none; }
 .brand small { display: block; font: 500 .625rem/1.3 var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--rose); }
 .topbar .spacer { flex: 1; }
 .main { padding: var(--s5) var(--gutter) calc(var(--nav-h) + var(--safe-b) + var(--s8)); max-width: 1180px; margin: 0 auto; }
-.bottomnav { position: fixed; z-index: var(--z-nav); left: 0; right: 0; bottom: 0; height: calc(var(--nav-h) + var(--safe-b)); padding-bottom: var(--safe-b); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--surface); border-top: 1px solid var(--line); }
+.bottomnav { position: fixed; z-index: var(--z-nav); left: 0; right: 0; bottom: 0; height: calc(var(--nav-h) + var(--safe-b)); padding-bottom: var(--safe-b); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--surface); border-top: 1px solid var(--line); }
 .bottomnav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--muted); font-size: .7rem; font-weight: 500; min-height: 44px; }
 .bottomnav a svg { width: 24px; height: 24px; }
+.bottomnav a span { max-width: 100%; overflow-wrap: normal; white-space: nowrap; }
+@media (max-width: 379px) { .bottomnav a { font-size: .64rem; letter-spacing: -.01em; } .bottomnav a svg { width: 22px; height: 22px; } }
 .bottomnav a[aria-current="page"] { color: var(--wine); }
 .bottomnav a[aria-current="page"] svg { stroke-width: 2.1; }
 .sidebar { display: none; }
@@ -84,7 +86,8 @@ main[tabindex="-1"]:focus, h1[tabindex="-1"]:focus { outline: none; }
 @media (min-width: 1024px) {
   .app.logado { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
   .sidebar { display: flex; flex-direction: column; gap: var(--s2); position: sticky; top: 0; height: 100dvh; padding: var(--s6) var(--s4); background: var(--surface); border-right: 1px solid var(--line); }
-  .sidebar a { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4); min-height: 46px; border-radius: var(--r-sm); text-decoration: none; color: var(--muted); font-weight: 500; }
+  .sidebar nav { display: flex; flex-direction: column; gap: 6px; }
+  .sidebar a { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4); min-height: 46px; border-radius: var(--r-btn); text-decoration: none; color: var(--muted); font-weight: 500; transition: background .15s, color .15s; }
   .sidebar a:hover { background: var(--surface-2); color: var(--wine); }
   .sidebar a[aria-current="page"] { background: var(--wine-soft); color: var(--wine); }
   .sidebar a svg { width: 22px; height: 22px; }
@@ -406,6 +409,11 @@ dialog.wide { width: min(980px, calc(100vw - 24px)); }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border-radius: 999px; padding: 4px; margin-bottom: var(--s5); }
 .tabs button { min-height: 40px; border: 0; border-radius: 999px; background: transparent; font: 500 var(--t-sm) var(--sans); color: var(--muted); cursor: pointer; }
 .tabs button[aria-selected="true"] { background: var(--surface); color: var(--wine); box-shadow: 0 1px 4px rgba(74, 20, 40, .12); }
+/* abas que são endereços (Financeiro: Produção | Tabela de valores) */
+.tabs a { display: grid; place-items: center; min-height: 44px; padding: 0 var(--s3); border-radius: 999px; text-decoration: none; text-align: center; font: 500 var(--t-sm)/1.2 var(--sans); color: var(--muted); }
+.tabs a:hover { color: var(--wine); }
+.tabs a[aria-current="page"] { background: var(--surface); color: var(--wine); box-shadow: 0 1px 4px rgba(74, 20, 40, .12); }
+.abas-fin { max-width: 460px; }
 .auth .foot { text-align: center; margin-top: var(--s5); font-size: var(--t-xs); color: var(--muted); }
 
 @media print { .topbar, .bottomnav, .sidebar, .bottombar, .demo-banner { display: none !important; } }
@@ -525,13 +533,18 @@ dialog.wide { width: min(980px, calc(100vw - 24px)); }
 .stats-inicio .stat-link { display: flex; }
 .stat-link:hover { border-color: var(--wine); filter: brightness(1.06); }
 .stat-link b { white-space: nowrap; }
-.prod-stats .stat.destaque { background: var(--wine); border-color: var(--wine); }
-.prod-stats .stat.destaque b, .prod-stats .stat.destaque span { color: #fff; }
+.prod-stats .stat.destaque { background: linear-gradient(135deg, var(--wine) 0%, #8E2D50 100%); border-color: var(--wine); box-shadow: 0 10px 24px -12px rgba(109, 26, 54, .7); display: flex; flex-direction: column-reverse; justify-content: center; gap: 2px; }
+.prod-stats .stat.destaque b { color: #fff; }
+.prod-stats .stat.destaque span { color: #F5DEE5; }
 .prod-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prod-stats .stat.destaque { grid-column: 1 / -1; }
 .prod-stats .stat b { font-size: clamp(1.25rem, 1rem + 1vw, 1.7rem); white-space: nowrap; }
 @media (min-width: 720px) { .prod-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .prod-stats .stat.destaque { grid-column: auto; } }
 .prod-grid { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); margin-top: var(--s3); }
+.prod-grid > .card { margin-top: 0; }
+.acomp-vazio { padding: var(--s5); border: 1px dashed var(--line-2); border-radius: var(--r-md); background: var(--surface); text-align: center; }
+/* Início no celular estreito: os números pequenos sem ícone, para o rótulo caber numa linha */
+@media (max-width: 379px) { .stats-inicio .stat:not(.stat-dest) .stat-ic { display: none; } }
 @media (min-width: 900px) { .prod-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .resumo-prod h2 { font-size: 1.3rem; margin-bottom: var(--s2); }
 .resumo-prod ul { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -690,6 +703,9 @@ dialog.wide { width: min(980px, calc(100vw - 24px)); }
 
 .acomp-card { margin-top: var(--s4); }
 .acomp-card > * + * { margin-top: var(--s3); }
+.acomp-card > .acomp-acoes { margin-top: var(--s4); }
+@media (min-width: 640px) { .acomp-acoes { justify-content: flex-start; } }
+.acomp-consulta { margin-top: var(--s4); }
 .acomp-cab { display: flex; gap: var(--s3); align-items: flex-start; }
 .acomp-cab .grow { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .acomp-cab h2 { font-size: 1.5rem; }
