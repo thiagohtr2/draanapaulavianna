@@ -105,12 +105,14 @@ async def rodar(b, BASE, W):
     T.check('3 documentos' in (await dlg_titulo(pg) or ''), '“Ver todos em um PDF”')
     T.check(await pg.locator('dialog[open] [data-print]').count() == 1, 'botão “Imprimir tudo”'); await fechar(pg)
 
-    # ---- receita assinada (demonstração: assinatura de teste)
+    # ---- receita assinada (demonstração: assinatura de teste) — primeiro sem CPF
+    await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>DB.pacientes.get(c.paciente_id)).then(p=>DB.pacientes.save({{...p, cpf:''}}, p.clinicas))")
+    await pg.reload(); await pg.wait_for_timeout(900)
     await pg.click('[data-x="doc-novo"][data-tipo="receita"]'); await pg.wait_for_timeout(300)
     await pg.click('#doc-editor [data-med]:has-text("Ácido fólico")'); await pg.check('#doc-editor [data-e="assinar"]')
     await pg.click('#doc-editor [data-ed="emitir"]'); await pg.wait_for_timeout(500)
     T.check('CPF' in (await pg.locator('.toast').last.text_content()), 'assinatura exige o CPF da paciente')
-    await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>DB.pacientes.get(c.paciente_id)).then(p=>DB.pacientes.save({{...p, cpf:'123.456.789-09'}}, p.clinicas))")
+    await pg.evaluate(f"DB.consultas.get('{rasc}').then(c=>DB.pacientes.get(c.paciente_id)).then(p=>DB.pacientes.save({{...p, cpf:'529.982.247-25'}}, p.clinicas))")
     await pg.reload(); await pg.wait_for_timeout(900)
     await pg.click('#doc-editor [data-ed="emitir"]'); await pg.wait_for_timeout(1600)
     alertas = ' '.join(await pg.eval_on_selector_all('dialog[open] .alert', 'e=>e.map(x=>x.textContent)'))
@@ -189,6 +191,57 @@ async def rodar(b, BASE, W):
     await pg.click('[data-aba="docs"]'); await pg.wait_for_timeout(200); await pg.click('[data-x="novo-doc"]'); await pg.wait_for_timeout(300); await pg.click('dialog[open] [data-nd="livreto"]'); await pg.wait_for_timeout(700)
     T.check(await pg.locator('#nd-editor [data-cm][data-k="nome"]').count() == 4, 'livreto pela ficha já vem com o ciclo')
     await fechar(pg)
+
+    # ---- acompanhamento online: link com as iniciais, PIN do CPF, marcações da paciente e da médica
+    await pg.goto(BASE + '#paciente-' + pac); await pg.wait_for_timeout(700)
+    T.check(await pg.locator('#acomp-card [data-x="acomp-criar"]').count() == 1, 'ficha de fertilidade oferece o acompanhamento online')
+    # ciclo conhecido: começou há 3 dias (hoje é o Dia 04), Gonal-f e Menopur às 20h, punção daqui a 8 dias
+    await pg.evaluate("""rasc => DB.consultas.get(rasc).then(c => {
+      const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+      const ci = { ...c.registro.ciclo_tratamento, inicio: d(-3), dias: '', controles: [{ data: d(1), hora: '08:30', us: true, sangue: true }], final: [],
+        meds: [{ nome: 'Gonal-f', dose: '225 UI', via: 'Subcutânea', horario: '20:00', de: 1, ate: 10 }, { nome: 'Menopur', dose: '75 UI', via: 'Subcutânea', horario: '20:00', de: 1, ate: 10 }, { nome: 'Cetrotide', dose: '0,25 mg', via: 'Subcutânea', horario: '08:00', de: 6, ate: 9 }],
+        procedimento: { data: d(8), hora: '08:00' } };
+      return DB.consultas.save({ ...c, registro: { ...c.registro, ciclo_tratamento: ci } });
+    })""", rasc)
+    await pg.goto(BASE + '#consulta-' + rasc); await pg.reload(); await pg.wait_for_timeout(1000)
+    await pg.click('[data-x="acomp-publicar"]'); await pg.wait_for_timeout(1200)
+    acs = await pg.evaluate("DB.acompanhamentos.list()")
+    T.check(len(acs) == 1 and acs[0]['slug'] == 'msl' and len(acs[0]['plano'].get('meds', [])) == 3 and len(acs[0]['info'].get('etapas', [])) == 9, 'acompanhamento criado pelo ciclo da consulta, link com as iniciais (/msl)', str([(a['slug'], len(a['plano'].get('meds', []))) for a in acs]))
+    T.check('Atualizar' in await pg.text_content('[data-x="acomp-publicar"]'), 'consulta passa a oferecer “Atualizar o acompanhamento”')
+    raiz = BASE.rsplit('/', 1)[0] + '/'
+    pp = await pg.context.new_page(); pp.erros = []; pp.on('pageerror', lambda e: pp.erros.append(str(e)))
+    await pp.goto(raiz + 'msl'); await pp.wait_for_timeout(900)
+    T.check(await pp.locator('#pin').count() == 1 and await pp.locator('.ac-dose').count() == 0, 'link /msl abre a página da paciente pedindo o PIN')
+    await pp.fill('#pin', '000000'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(600)
+    T.check('não conferem' in await pp.text_content('#pin-msg') and await pp.locator('.ac-dose').count() == 0, 'PIN errado é recusado')
+    await pp.fill('#pin', '529982'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(1100)
+    T.check('Mariana' in await pp.text_content('h1') and await pp.locator('[data-sec="hoje"] .ac-dose').count() == 2, 'os 6 primeiros números do CPF abrem o painel com as doses de hoje')
+    await pp.click('[data-sec="hoje"] .ac-dose >> nth=0'); await pp.wait_for_timeout(700)
+    T.check(await pp.locator('[data-sec="hoje"] .ac-dose[aria-pressed="true"]').count() == 1 and '1 de 2' in await pp.text_content('#hoje-conta') and await pp.locator('[data-sec="cal"] .ac-dose[aria-pressed="true"]').count() == 1, 'paciente toca e marca a dose de hoje (no “Hoje” e no calendário)')
+    T.check(await pp.locator('[data-sec="cal"] .ac-dia.futuro .ac-dose:disabled').count() > 0 and await pp.locator('[data-sec="cal"] .ac-dia.passado .ac-dose:not(:disabled)').count() > 0, 'dias futuros não se marcam; dias passados, sim')
+    await pp.fill('#nota-hoje', 'Leve cólica à noite.'); await pp.click('#f-nota button[type=submit]'); await pp.wait_for_timeout(700)
+    await pg.goto(BASE + '#acompanhamento-' + pac); await pg.wait_for_timeout(1000)
+    T.check(await pg.locator('#ac-cal .ac-dose[aria-pressed="true"]').count() == 1 and 'Leve cólica à noite.' in await pg.text_content('#ac-cal'), 'médica vê a marcação e a anotação da paciente')
+    await pg.fill('#ac-recado', 'A partir de hoje, Gonal-f 150 UI.'); await pg.click('#ac-plano summary'); await pg.wait_for_timeout(300); await pg.fill('#acp-md-0', '150 UI'); await pg.wait_for_timeout(1800)
+    await pg.click('#ac-cal .ac-dia.hoje .ac-dose[aria-pressed="false"] >> nth=0'); await pg.wait_for_timeout(700)
+    await pp.reload(); await pp.wait_for_timeout(1100)
+    T.check('Gonal-f 150 UI' in await pp.text_content('.portal-recado') and '150 UI' in await pp.text_content('[data-sec="hoje"]') and '2 de 2' in await pp.text_content('#hoje-conta'), 'recado, mudança de dose e marcação da médica aparecem para a paciente')
+    await pg.goto(BASE + '#inicio'); await pg.wait_for_timeout(700)
+    T.check(await pg.locator('a.row[href="#acompanhamento-' + pac + '"]').count() == 1, 'Início lista o acompanhamento online')
+    await pg.goto(BASE + '#acompanhamento-' + pac); await pg.wait_for_timeout(1000)
+    await pg.click('label:has(#ac-ativo)'); await pg.wait_for_timeout(400); await pg.click('dialog[open] [data-ok]'); await pg.wait_for_timeout(800)
+    await pp.reload(); await pp.wait_for_timeout(1000)
+    T.check(await pp.locator('#pin').count() == 1 and await pp.locator('.ac-dose').count() == 0, 'bloquear o link tira a paciente da página')
+    await pp.fill('#pin', '529982'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(700)
+    T.check(await pp.locator('.ac-dose').count() == 0, 'link bloqueado não abre nem com o PIN certo')
+    await pg.click('label:has(#ac-ativo)'); await pg.wait_for_timeout(800)
+    for _ in range(5):
+        if 'Muitas tentativas' in (await pp.text_content('#pin-msg') or ''): break
+        await pp.fill('#pin', '111111'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(500)
+    await pp.fill('#pin', '529982'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(700)
+    T.check('Muitas tentativas' in await pp.text_content('#pin-msg') and await pp.locator('.ac-dose').count() == 0, 'depois de 5 erros o link espera 15 minutos')
+    T.check(not pp.erros, 'página da paciente sem erros de JavaScript', '; '.join(pp.erros)[:300])
+    await pp.close()
 
     # ---- modelos: “Ver PDF”
     for tm in ['prescricao', 'exames', 'atestado', 'orientacao', 'ciclo', 'etapas', 'livreto', 'orcamento']:

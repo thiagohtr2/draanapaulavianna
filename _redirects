@@ -1,0 +1,4 @@
+# Netlify: página de acompanhamento de cada paciente, no endereço curto com as iniciais (ex.: /msl).
+# Arquivos que existem (index.html, app.js, assets/…) continuam sendo servidos normalmente.
+/:slug/   /:slug          301
+/:slug    /paciente.html  200

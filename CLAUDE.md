@@ -13,8 +13,13 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   demonstração** (dados no localStorage). Os testes trocam o config.js por um vazio automaticamente.
 - `data.js` → `window.DB`: dois adaptadores com a MESMA API — Supabase e demonstração. Toda mudança de
   dados precisa ser feita **nos dois**.
-- `app.js` → telas, rotas por hash (`#inicio`, `#pacientes`, `#paciente-<id>`, `#consulta-<id>`, `#modelos`,
-  `#clinicas`, `#valores`, `#producao`, `#perfil`), diálogos com `<dialog>` (`abrirDialogo`).
+- `app.js` → telas, rotas por hash (`#inicio`, `#pacientes`, `#paciente-<id>`, `#consulta-<id>`,
+  `#acompanhamento-<pacienteId>`, `#modelos`, `#clinicas`, `#valores`, `#producao`, `#perfil`), diálogos com
+  `<dialog>` (`abrirDialogo`).
+- `ciclo.js` → `window.CicloCalendario`: monta os dias do ciclo (doses, controles, reta final, punção) e o HTML
+  dos cartões de dia; usado pela tela da médica e pela página da paciente.
+- `paciente.html` + `portal.js` → página da paciente (acompanhamento online), endereço `site/<iniciais>`
+  (`_redirects` do Netlify reescreve para `paciente.html`; o servidor dos testes imita a regra).
 - `pdf.js` → `window.DocumentosPDF` (jsPDF): motor de blocos com paginação, fontes embutidas em `assets.js`
   (subconjuntos — evite caracteres fora do Latin-1, ex.: setas e “✓”; desenhe ícones vetoriais).
   O livreto do ciclo (`gerarLivreto`) tem layout próprio em A4, com ícones em `desenharIcone`. O calendário
@@ -56,6 +61,16 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   Etapas da paciente: `ciclo_tratamento.etapas = [{ texto, ativa, extra }]` (ausente = o padrão de etapas do
   tratamento — modelos do tipo `etapas`, v10 — ou, sem ele, as do modelo do livreto); o PDF desenha só as ativas. Os ícones da tela vêm do mesmo desenho do PDF (`DocumentosPDF.iconeSVG`).
 
+- Acompanhamento online (v11): tabela `acompanhamentos` (1 por paciente; `slug` = iniciais sem conectivos,
+  `msl`, `msl2`…; `plano` = cópia do ciclo, `info` = nome/etapas/cuidados/contatos para a página, `recado`,
+  `ativo`, `marcacoes` e `notas` escritas pela paciente). A paciente **não tem login**: entra pelas RPCs
+  `portal_entrar(slug, pin)` (PIN = 6 primeiros dígitos do CPF; 5 erros → espera 15 min; sessão de 30 dias
+  em `acompanhamento_sessoes`, só o hash do token) e depois `portal_dados/portal_marcar/portal_nota/portal_sair`.
+  A médica marca por ela com `acompanhamento_marcar`. Salvar o plano **nunca** envia `marcacoes`/`notas`
+  (são da paciente); chave da marcação = `AAAA-MM-DD|medicação|HH:MM` (`CicloCalendario.chaveTxt`).
+  Bloquear (`ativo=false`) apaga as sessões (trigger). No modo demonstração fica em `apv-demo-acomp`
+  (Mariana: CPF 529.982.247-25 → PIN 529982).
+
 ## Interface — exigências da dona do projeto
 - Responsivo de 320 a 1920 px, mobile-first, alvos de toque ≥ 44 px, acessível (rótulos, foco, contraste).
 - **Nenhum elemento pode sobrepor outro** em nenhuma tela ou largura. Use os tokens de `styles.css`.
@@ -64,7 +79,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 ## Testes — rode antes de cada commit
 ```bash
 pip install playwright pyhanko pyhanko-certvalidator pillow && python -m playwright install chromium   # uma vez
-python testes/fluxos.py            # 116 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
+python testes/fluxos.py            # 146 verificações de ponta a ponta (modo demonstração, 390 e 1366 px)
 python testes/sobreposicao.py      # sobreposição/corte/rolagem horizontal em 7 larguras — tem que dar 0
 bash testes/assinatura/rodar.sh    # assinatura digital validada pelo pyHanko (precisa de deno e openssl)
 ```
@@ -75,7 +90,8 @@ Mudou o banco? Valide o `schema.sql` (idempotente) e aplique a migração pelo M
   na primeira vez, rode `/mcp` no Claude Code e autentique.
 - Tabelas: perfis, clinicas, pacientes, paciente_clinicas, consultas, favoritos (medicamentos), modelos,
   documentos (+ storage `documentos/<uid>/<paciente>/<id>.pdf`), cid10 (14.496 códigos, só leitura),
-  envios, valores, assinatura_sessoes (só service role). RLS por dono em tudo.
+  envios, valores, assinatura_sessoes (só service role), acompanhamentos (+ acompanhamento_sessoes e
+  acompanhamento_tentativas, só pelas funções `portal_*`). RLS por dono em tudo.
 - Segredos das funções: `RESEND_API_KEY`, `EMAIL_REMETENTE`, `VIDAAS_CLIENT_ID`, `VIDAAS_CLIENT_SECRET`
   (e, opcional, `ASSINATURA_TESTE_CHAVE`/`ASSINATURA_TESTE_CERT`).
 

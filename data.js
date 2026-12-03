@@ -197,15 +197,58 @@
       async remove(id) { ok(await sb.from('modelos').delete().eq('id', id)); }
     };
 
+    /* Acompanhamento online (tela da médica): um por paciente, com link curto (iniciais) */
+    const CAMPOS_ACOMP = 'id, paciente_id, consulta_id, slug, ativo, plano, info, recado, marcacoes, notas, paciente_viu_em, paciente_mudou_em, criado_em, atualizado_em';
+    const acompanhamentos = {
+      async list() { return ok(await sb.from('acompanhamentos').select(CAMPOS_ACOMP).order('atualizado_em', { ascending: false })); },
+      async daPaciente(pacienteId) { return ok(await sb.from('acompanhamentos').select(CAMPOS_ACOMP).eq('paciente_id', pacienteId).maybeSingle()); },
+      async criar(a, base) {
+        base = baseSlug(base);
+        const usados = ok(await sb.from('acompanhamentos').select('slug').like('slug', base + '%')).map(x => x.slug);
+        for (let i = 0; i < 12; i++) {
+          const slug = proximoSlug(base, usados);
+          const { data, error } = await sb.from('acompanhamentos').insert({ ...camposAcomp(a), paciente_id: a.paciente_id, slug }).select(CAMPOS_ACOMP).single();
+          if (!error) return data;
+          if (error.code !== '23505') throw traduzErro(error);
+          if (/paciente_id/.test(`${error.message} ${error.details || ''}`)) return acompanhamentos.daPaciente(a.paciente_id); // já criado em outra aba
+          usados.push(slug); // o link já é de outra paciente: tenta o próximo número
+        }
+        throw new Error('Não foi possível criar o link da paciente. Tente de novo.');
+      },
+      async salvar(id, campos) { return ok(await sb.from('acompanhamentos').update(camposAcomp(campos)).eq('id', id).select(CAMPOS_ACOMP).single()); },
+      // uma dose por vez (a paciente pode estar marcando outra ao mesmo tempo)
+      async marcar(id, chave, feito) { return ok(await sb.rpc('acompanhamento_marcar', { p_id: id, p_chave: chave, p_feito: !!feito })) || {}; }
+    };
+
+    /* Página da paciente: sem login, só pelas funções portal_* (link + 6 primeiros números do CPF) */
+    const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw traduzErro(error); return data || {}; };
+    const portal = {
+      entrar: (slug, pin) => rpc('portal_entrar', { p_slug: slug, p_pin: pin }),
+      dados: token => rpc('portal_dados', { p_token: token }),
+      marcar: (token, chave, feito) => rpc('portal_marcar', { p_token: token, p_chave: chave, p_feito: !!feito }),
+      nota: (token, dia, texto) => rpc('portal_nota', { p_token: token, p_dia: dia, p_texto: texto }),
+      sair: token => rpc('portal_sair', { p_token: token })
+    };
+
     async function exportar() {
-      const [p, cl, pa, pc, co, fa, mo, dc, va] = await Promise.all(['perfis', 'clinicas', 'pacientes', 'paciente_clinicas', 'consultas', 'favoritos', 'modelos', 'documentos', 'valores'].map(t => sb.from(t).select('*').then(ok)));
-      return { exportado_em: agora(), perfis: p, clinicas: cl, pacientes: pa, paciente_clinicas: pc, consultas: co, favoritos: fa, modelos: mo, documentos: dc, valores: va };
+      const [p, cl, pa, pc, co, fa, mo, dc, va, ac] = await Promise.all(['perfis', 'clinicas', 'pacientes', 'paciente_clinicas', 'consultas', 'favoritos', 'modelos', 'documentos', 'valores', 'acompanhamentos'].map(t => sb.from(t).select('*').then(ok)));
+      return { exportado_em: agora(), perfis: p, clinicas: cl, pacientes: pa, paciente_clinicas: pc, consultas: co, favoritos: fa, modelos: mo, documentos: dc, valores: va, acompanhamentos: ac };
     }
 
-    return { modo: 'supabase', auth, perfil, clinicas, pacientes, consultas, favoritos, valores, modelos, documentos, cid, envios, assinatura, exportar };
+    return { modo: 'supabase', auth, perfil, clinicas, pacientes, consultas, favoritos, valores, modelos, documentos, cid, envios, assinatura, acompanhamentos, portal, exportar };
   }
 
   const normTxt = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  // link da paciente: iniciais (2 a 10 letras) e, se já houver outra igual, um número (msl, msl2, msl3…)
+  const SLUGS_RESERVADOS = ['assets', 'vendor', 'supabase', 'testes', 'index', 'paciente'];
+  const baseSlug = b => { const x = normTxt(b).replace(/[^a-z]/g, '').slice(0, 10); return x.length >= 2 ? x : (x + 'pc').slice(0, 2); };
+  function proximoSlug(base, usados) {
+    for (let i = 1; i < 1000; i++) { const s = i === 1 ? base : base + i; if (!usados.includes(s) && !SLUGS_RESERVADOS.includes(s)) return s; }
+    throw new Error('Não há link livre para estas iniciais.');
+  }
+  // o que a médica grava (as marcações e anotações da paciente só mudam uma a uma)
+  const camposAcomp = c => Object.fromEntries(['plano', 'info', 'recado', 'ativo', 'consulta_id'].filter(k => c[k] !== undefined).map(k => [k, c[k]]));
 
   function traduzErro(e) {
     const m = (e && (e.message || e.error_description)) || String(e);
@@ -318,8 +361,59 @@
       },
       async remove(id) { const d = load(); d.valores = (d.valores || []).filter(x => x.id !== id); persist(); return tick(null); }
     };
-    async function exportar() { return { exportado_em: agora(), ...load() }; }
-    return { modo: 'demo', auth, perfil, clinicas, pacientes, consultas, favoritos, valores, modelos, documentos, cid, envios, assinatura, exportar, limpar() { mem = null; try { localStorage.removeItem(KEY); } catch (e) {} } };
+    /* Acompanhamento online na demonstração: guardado à parte (KEY_AC) e lido de novo a cada
+       chamada, porque a página da paciente (outra aba) também grava nele */
+    const KEY_AC = 'apv-demo-acomp';
+    const lerAc = () => { let x = null; try { x = JSON.parse(localStorage.getItem(KEY_AC)); } catch (e) { x = null; } return x && Array.isArray(x.lista) ? x : { lista: [], sessoes: {}, tentativas: {} }; };
+    const gravarAc = x => { try { localStorage.setItem(KEY_AC, JSON.stringify(x)); } catch (e) { /* modo privado */ } };
+    const acompanhamentos = {
+      async list() { return tick(lerAc().lista.slice().sort((a, b) => String(b.atualizado_em).localeCompare(String(a.atualizado_em)))); },
+      async daPaciente(pid) { return tick(lerAc().lista.find(a => a.paciente_id === pid) || null); },
+      async criar(a, base) {
+        const x = lerAc(); const ja = x.lista.find(y => y.paciente_id === a.paciente_id); if (ja) return tick(ja);
+        const n = { id: uuid(), consulta_id: null, ativo: true, plano: {}, info: {}, recado: '', ...camposAcomp(a), paciente_id: a.paciente_id, slug: proximoSlug(baseSlug(base), x.lista.map(y => y.slug)), marcacoes: {}, notas: {}, paciente_viu_em: null, paciente_mudou_em: null, criado_em: agora(), atualizado_em: agora() };
+        x.lista.push(n); gravarAc(x); return tick(n);
+      },
+      async salvar(id, campos) {
+        const x = lerAc(); const a = x.lista.find(y => y.id === id); if (!a) throw new Error('Acompanhamento não encontrado.');
+        Object.assign(a, camposAcomp(campos), { atualizado_em: agora() });
+        if (campos.ativo === false) Object.keys(x.sessoes).forEach(t => { if (x.sessoes[t].id === id) delete x.sessoes[t]; });
+        gravarAc(x); return tick(a);
+      },
+      async marcar(id, chave, feito) { const x = lerAc(); const a = x.lista.find(y => y.id === id); if (!a) throw new Error('Acompanhamento não encontrado.'); if (feito) a.marcacoes[chave] = { em: agora(), por: 'medica' }; else delete a.marcacoes[chave]; gravarAc(x); return tick(a.marcacoes); }
+    };
+    // a página da paciente não carrega a demonstração inteira: lê a ficha direto do navegador
+    const cpfDemo = pid => { try { const d = JSON.parse(localStorage.getItem(KEY)); const p = ((d && d.pacientes) || []).find(y => y.id === pid); return String((p && p.cpf) || '').replace(/\D/g, ''); } catch (e) { return ''; } };
+    const payload = a => ({ slug: a.slug, plano: a.plano, info: a.info, recado: a.recado, marcacoes: a.marcacoes, notas: a.notas, atualizado_em: a.atualizado_em });
+    const daSessao = (x, token) => { const s = x.sessoes[token]; if (!s || new Date(s.expira) < new Date()) return null; const a = x.lista.find(y => y.id === s.id); return a && a.ativo ? a : null; };
+    const CHAVE_OK = /^[0-9a-z|:._-]{3,90}$/;
+    const portal = {
+      async entrar(slug, pin) {
+        const x = lerAc(); slug = String(slug || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20); pin = String(pin || '').replace(/\D/g, '');
+        if (!slug) return tick({ erro: 'link' });
+        const t = (x.tentativas[slug] || []).filter(e => Date.now() - e < 15 * 60e3);
+        if (t.length >= 5) return tick({ erro: 'bloqueado' });
+        const a = x.lista.find(y => y.slug === slug && y.ativo); const cpf = a ? cpfDemo(a.paciente_id) : '';
+        if (!a || cpf.length < 6 || pin.length !== 6 || pin !== cpf.slice(0, 6)) { t.push(Date.now()); x.tentativas[slug] = t; gravarAc(x); return tick({ erro: t.length >= 5 ? 'bloqueado' : 'pin', restam: Math.max(0, 5 - t.length) }); }
+        delete x.tentativas[slug];
+        const token = (uuid() + uuid()).replace(/-/g, ''); x.sessoes[token] = { id: a.id, expira: new Date(Date.now() + 30 * 864e5).toISOString() };
+        a.paciente_viu_em = agora(); gravarAc(x); return tick({ token, dados: payload(a) });
+      },
+      async dados(token) { const x = lerAc(); const a = daSessao(x, token); if (!a) return tick({ erro: 'sessao' }); a.paciente_viu_em = agora(); gravarAc(x); return tick({ dados: payload(a) }); },
+      async marcar(token, chave, feito) {
+        const x = lerAc(); const a = daSessao(x, token); if (!a) return tick({ erro: 'sessao' }); if (!CHAVE_OK.test(String(chave || ''))) return tick({ erro: 'chave' });
+        if (feito) a.marcacoes[chave] = { em: agora(), por: 'paciente' }; else delete a.marcacoes[chave];
+        a.paciente_mudou_em = a.paciente_viu_em = agora(); gravarAc(x); return tick({ marcacoes: a.marcacoes });
+      },
+      async nota(token, dia, texto) {
+        const x = lerAc(); const a = daSessao(x, token); if (!a) return tick({ erro: 'sessao' }); if (!/^(\d{4}-\d{2}-\d{2}|d\d{1,2})$/.test(String(dia || ''))) return tick({ erro: 'dia' });
+        const t = String(texto || '').trim().slice(0, 600); if (t) a.notas[dia] = { texto: t, em: agora() }; else delete a.notas[dia];
+        a.paciente_mudou_em = a.paciente_viu_em = agora(); gravarAc(x); return tick({ notas: a.notas });
+      },
+      async sair(token) { const x = lerAc(); delete x.sessoes[token]; gravarAc(x); return tick({ ok: true }); }
+    };
+    async function exportar() { return { exportado_em: agora(), ...load(), acompanhamentos: lerAc().lista }; }
+    return { modo: 'demo', auth, perfil, clinicas, pacientes, consultas, favoritos, valores, modelos, documentos, cid, envios, assinatura, acompanhamentos, portal, exportar, limpar() { mem = null; try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_AC); } catch (e) {} } };
   }
 
   // Na demonstração, os modelos sugeridos já vêm carregados
@@ -331,7 +425,7 @@
     const c1 = uuid(), c2 = uuid(), p1 = uuid(), p2 = uuid(), p3 = uuid(), k1 = uuid(), k2 = uuid(), k3 = uuid(), k4 = uuid();
     const MED = { tratamento: 'Dra.', nome: 'Ana Paula Vianna', especialidade: 'Ginecologia e Reprodução', crm: '00000', crm_uf: 'BA', rqe: '0000', telefone: '', email: '' };
     const CL = { [c1]: { nome: 'Clínica Vida Mulher', endereco: 'Av. Tancredo Neves, 1000, sala 501', bairro: 'Caminho das Árvores', cidade: 'Salvador', uf: 'BA', cep: '41820-020', telefone: '(71) 3000-0000', email: 'contato@vidamulher.exemplo' }, [c2]: { nome: 'Centro Médico Ondina', endereco: 'Rua Exemplo, 45', bairro: 'Ondina', cidade: 'Salvador', uf: 'BA', cep: '40170-000', telefone: '(71) 3111-1111', email: '' } };
-    const PAC = { [p1]: { nome: 'Mariana Souza Lima', nome_social: '', data_nascimento: '1991-05-12', sexo: 'F', cpf: '' }, [p2]: { nome: 'Juliana Costa Ferreira', nome_social: '', data_nascimento: '1987-09-30', sexo: 'F', cpf: '' } };
+    const PAC = { [p1]: { nome: 'Mariana Souza Lima', nome_social: '', data_nascimento: '1991-05-12', sexo: 'F', cpf: '529.982.247-25' }, [p2]: { nome: 'Juliana Costa Ferreira', nome_social: '', data_nascimento: '1987-09-30', sexo: 'F', cpf: '' } };
     const docSeed = (consulta, pac, cl, n, extra, titulo, resumo) => {
       const data = dias(n);
       const dados = { medico: MED, clinica: CL[cl], paciente: PAC[pac], data, tamanho: 'A4', marcaDagua: true, ...extra };
@@ -363,7 +457,7 @@
         { id: c2, nome: 'Centro Médico Ondina', endereco: 'Rua Exemplo, 45', bairro: 'Ondina', cidade: 'Salvador', uf: 'BA', cep: '40170-000', telefone: '(71) 3111-1111', email: '', ativa: true }
       ],
       pacientes: [
-        { id: p1, nome: 'Mariana Souza Lima', data_nascimento: '1991-05-12', sexo: 'F', telefone: '(71) 98888-0001', convenio: 'Particular', alergias: 'Dipirona', antecedentes: 'Hipotireoidismo', medicacoes_uso: 'Levotiroxina 50 mcg', observacoes: '' },
+        { id: p1, nome: 'Mariana Souza Lima', data_nascimento: '1991-05-12', sexo: 'F', cpf: '529.982.247-25', telefone: '(71) 98888-0001', convenio: 'Particular', alergias: 'Dipirona', antecedentes: 'Hipotireoidismo', medicacoes_uso: 'Levotiroxina 50 mcg', observacoes: '' },
         { id: p2, nome: 'Juliana Costa Ferreira', data_nascimento: '1987-09-30', sexo: 'F', telefone: '(71) 98888-0002', convenio: 'Plano exemplo', alergias: '', antecedentes: '', medicacoes_uso: '', observacoes: '' },
         { id: p3, nome: 'Beatriz Almeida Rocha', data_nascimento: '1996-01-08', sexo: 'F', telefone: '(71) 98888-0003', convenio: 'Particular', alergias: '', antecedentes: 'Síndrome dos ovários policísticos', medicacoes_uso: '', observacoes: '' }
       ],

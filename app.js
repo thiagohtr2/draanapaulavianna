@@ -5,6 +5,7 @@
   'use strict';
   const DB = window.DB;
   const PDF = window.DocumentosPDF;
+  const CAL = window.CicloCalendario;
   const A = window.ASSETS.img;
 
   /* ---------------- utilidades ---------------- */
@@ -342,7 +343,7 @@
   let rotaAtual = '';
   async function rotear() {
     if (!S.user) return;
-    await salvarPendente();
+    await salvarPendente(); await salvarAcompPendente().catch(() => {});
     const h = decodeURIComponent(location.hash.replace(/^#/, '')) || 'inicio';
     rotaAtual = h;
     const main = $('#main'); if (!main) return;
@@ -352,6 +353,7 @@
       else if (h === 'pacientes') { sec = 'pacientes'; await viewPacientes(main); }
       else if (h.startsWith('paciente-')) { sec = 'pacientes'; await viewPaciente(main, h.slice(9)); }
       else if (h.startsWith('consulta-')) { sec = 'pacientes'; await viewConsulta(main, h.slice(9)); }
+      else if (h.startsWith('acompanhamento-')) { sec = 'pacientes'; await viewAcompanhamento(main, h.slice(15)); }
       else if (h === 'clinicas') { sec = 'clinicas'; await viewClinicas(main); }
       else if (h === 'valores') { sec = 'clinicas'; await viewValores(main); }
       else if (h === 'producao') { sec = 'inicio'; await viewProducao(main); }
@@ -370,7 +372,7 @@
      ===================================================================== */
   async function viewInicio(main) {
     main.innerHTML = `<div class="skeleton"></div>`;
-    const [ps, cs] = await Promise.all([pacientes(true), DB.consultas.list({ limite: 60 })]);
+    const [ps, cs, acs] = await Promise.all([pacientes(true), DB.consultas.list({ limite: 60 }), DB.acompanhamentos.list().catch(() => [])]);
     const nomeP = id => (ps.find(p => p.id === id) || {}).nome || 'Paciente';
     const hr = new Date().getHours();
     const saud = hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
@@ -403,6 +405,7 @@
       </div>
       ${!S.clinicas.length ? `<div class="alert info" style="margin-top:1rem">${ICON.alert}<p>Comece cadastrando as clínicas onde você atende — o nome delas sai no receituário. <a href="#clinicas">Cadastrar clínica</a></p></div>` : ''}
       ${rasc.length ? `<h2 class="rule">Em andamento</h2><ul class="list">${rasc.map(linha).join('')}</ul>` : ''}
+      ${acompInicioHTML(acs, ps)}
       <h2 class="rule">Últimas consultas</h2>
       ${ult.length ? `<ul class="list">${ult.map(linha).join('')}</ul>` : `<div class="empty"><img src="${A['logo-symbol']}" alt=""><h3>Nenhuma consulta finalizada ainda</h3><p>As consultas finalizadas aparecem aqui, com acesso rápido ao prontuário e ao receituário.</p></div>`}`;
     main.querySelector('[data-x="nova-consulta"]').addEventListener('click', () => dialogoNovaConsulta());
@@ -556,6 +559,7 @@
         <div class="pac-facts">${fato('Telefone', p.telefone)}${fato('E-mail', p.email)}${fato('CPF', p.cpf)}${fato('Carteirinha', p.carteirinha)}${fato('Profissão', p.profissao)}${fato('Endereço', [p.endereco, [p.cidade, p.uf].filter(Boolean).join('/')].filter(Boolean).join(' — '))}${fato('Antecedentes', p.antecedentes)}${fato('Medicações em uso', p.medicacoes_uso)}${fato('Observações', p.observacoes)}</div>
         <div class="actions" style="margin-top:20px"><button class="btn btn-primary" data-x="nova">${ICON.plus}Nova consulta</button><button class="btn btn-ghost" data-x="editar">Editar ficha</button></div>
       </section>
+      <section class="card acomp-card" id="acomp-card" hidden aria-labelledby="acomp-card-tit"></section>
       <div class="tabs abas-ficha" role="tablist" aria-label="Histórico da paciente">
         <button type="button" role="tab" id="tab-cons" aria-controls="pn-cons" aria-selected="${abaFicha !== 'docs'}" data-aba="cons">Consultas (${cs.length})</button>
         <button type="button" role="tab" id="tab-docs" aria-controls="pn-docs" aria-selected="${abaFicha === 'docs'}" data-aba="docs">Documentos (<span id="n-docs">${docs.length}</span>)</button>
@@ -604,6 +608,7 @@
     main.querySelector('[data-x="nova"]').addEventListener('click', () => dialogoNovaConsulta(p));
     main.querySelector('[data-x="editar"]').addEventListener('click', () => dialogoPaciente(p, () => viewPaciente(main, id)));
     desenhar();
+    desenharCardAcomp($('#acomp-card', main), p, cs);
   }
 
   /* ---------------- nova consulta ---------------- */
@@ -820,6 +825,16 @@
         await ocupado(b, async () => { await salvarPendente(); await emitirDocumento(E, { paciente: CP, consultaId: C.id, emitido: async doc => { DOCS_CONSULTA.unshift(doc); desenharDocsConsulta(); marcarSecoes(); } }, { silencioso: x === 'livreto-salvar' }); });
         return;
       }
+      if (x === 'acomp-publicar') {
+        await ocupado(b, async () => {
+          await salvarPendente();
+          const existia = await DB.acompanhamentos.daPaciente(CP.id);
+          const a = await publicarAcomp(CP, { consultaId: C.id, clinicaId: C.clinica_id, ciclo: C.registro.ciclo_tratamento });
+          toast(existia ? `Acompanhamento atualizado: ${primeiroNome(CP)} já vê o ciclo desta consulta.` : `Acompanhamento criado: ${linkCurto(a)}. Envie o link para a paciente.`);
+          await desenharAcompCiclo();
+        }).catch(falha);
+        return;
+      }
       if (x === 'ciclo-receita') {
         const itens = receitaDoCiclo(C.registro.ciclo_tratamento || {});
         if (!itens.length) return toast('Adicione as medicações do ciclo antes de montar a receita.', true);
@@ -883,8 +898,209 @@
         <button type="button" class="btn btn-ghost" data-x="livreto-previa">${ICON.open}Pré-visualizar livreto</button>
         <button type="button" class="btn btn-ghost" data-x="livreto-salvar">${ICON.check}Salvar livreto</button>
         <button type="button" class="btn btn-primary" data-x="livreto-emitir">${ICON.guide}Salvar e gerar livreto</button></div>
-      <div class="actions"><button type="button" class="btn btn-quiet" data-x="ciclo-receita">${ICON.doc}Montar receita com estas medicações</button></div>` });
+      <div class="actions"><button type="button" class="btn btn-quiet" data-x="ciclo-receita">${ICON.doc}Montar receita com estas medicações</button></div>
+      <div class="acomp-ciclo" data-acomp-ciclo></div>` });
     ligarCiclo(box, ci, () => { agendarSalvar(); marcarSecoes(); });
+    desenharAcompCiclo();
+  }
+  // na consulta: criar o acompanhamento online ou mandar para ele o ciclo desta consulta
+  async function desenharAcompCiclo() {
+    const box = $('[data-acomp-ciclo]'); if (!box || !CP) return;
+    const a = await DB.acompanhamentos.daPaciente(CP.id).catch(() => null);
+    if (!box.isConnected) return;
+    box.innerHTML = `<p class="label">Acompanhamento online</p>
+      <p class="small muted">${a ? `${esc(primeiroNome(CP))} acompanha em <a href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${esc(linkCurto(a))}</a>${a.consulta_id === C.id ? ', com o ciclo desta consulta' : ''}. Mudou o ciclo aqui? Atualize para ela ver.` : `Uma página só de ${esc(primeiroNome(CP))}, com o calendário destas medicações para ela marcar o que já usou. Ela entra com os ${PIN_DIGITOS} primeiros números do CPF.`}</p>
+      <div class="actions"><button type="button" class="btn btn-ghost" data-x="acomp-publicar">${a ? `${ICON.share}Atualizar o acompanhamento com este ciclo` : `${ICON.plus}Criar acompanhamento online`}</button>${a ? `<a class="btn btn-quiet" href="#acompanhamento-${esc(CP.id)}">${ICON.open}Abrir acompanhamento</a>` : ''}</div>`;
+  }
+
+  /* =====================================================================
+     Acompanhamento online da paciente
+     Uma página só dela (site/<iniciais>), com o plano do ciclo e o calendário
+     das medicações para marcar o que já usou. Ela entra com os 6 primeiros
+     números do CPF; aqui a médica vê as marcações e muda o plano.
+     ===================================================================== */
+  const PIN_DIGITOS = 6;
+  const CONECTIVOS = ['da', 'de', 'do', 'das', 'dos', 'e', 'di', 'du', 'del', 'della', 'van', 'von', 'y'];
+  function iniciaisLink(nome) {
+    const partes = norm(nome).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(x => x && !CONECTIVOS.includes(x));
+    const s = partes.map(x => x[0]).join('');
+    return (s.length >= 2 ? s : (partes[0] || 'pc').slice(0, 3)).slice(0, 10);
+  }
+  const linkAcomp = a => new URL(a.slug, new URL('.', location.href)).href;
+  const linkCurto = a => linkAcomp(a).replace(/^https?:\/\//, '');
+  const primeiroNome = p => String((p && (p.nome_social || p.nome)) || '').trim().split(/\s+/)[0] || '';
+  const pinDe = p => { const d = String((p && p.cpf) || '').replace(/\D/g, ''); return d.length >= PIN_DIGITOS ? `${d.slice(0, 3)}.${d.slice(3, PIN_DIGITOS)}` : ''; };
+  // textos da página da paciente: vêm do modelo do livreto (contatos, cuidados) e das etapas do ciclo
+  function infoAcomp(pac, ci, clinicaId) {
+    const cl = clinicaPorId(clinicaId) || {};
+    const T = (modeloLivretoPara(ci) || {}).conteudo || {}; const k = T.contatos || {};
+    const etapas = (Array.isArray(ci.etapas) ? ci.etapas.filter(e => e && e.ativa !== false).map(e => e.texto) : etapasDoModelo(ci).map(e => e.texto)).map(t => String(t || '').trim()).filter(Boolean);
+    return {
+      nome: primeiroNome(pac), medica: nomeMedica(), rotulo_proc: rotuloProc(ci.protocolo), clinica_id: clinicaId || '', clinica: cl.nome || '',
+      etapas: etapas.map(texto => ({ texto, icone: PDF.iconeDe(texto) })),
+      cuidados: (Array.isArray(T.cuidados) ? T.cuidados : []).filter(c => c && String(c.titulo || '').trim()).map(c => ({ titulo: c.titulo, texto: c.texto || '', icone: PDF.ICONES_LIVRETO.includes(c.icone) ? c.icone : PDF.iconeDe(c.titulo) })),
+      contatos: { clinica_tel: k.clinica_tel || cl.telefone || '', clinica_horario: k.clinica_horario || '', whatsapp: k.whatsapp || '', whatsapp_horario: k.whatsapp_horario || '', emergencia_tel: k.emergencia_tel || '', emergencia_horario: k.emergencia_horario || '', email: k.email_exames || cl.email || '', obs: k.obs || '' }
+    };
+  }
+  // cria (ou atualiza) o acompanhamento; com "ciclo", ele passa a ser o plano que a paciente vê
+  async function publicarAcomp(pac, { consultaId = null, clinicaId = '', ciclo = null } = {}) {
+    const plano = ciclo && cicloTemConteudo(ciclo) ? copiaCiclo(ciclo) : null;
+    const a = await DB.acompanhamentos.daPaciente(pac.id);
+    const base = plano || (a && a.plano && a.plano.protocolo ? a.plano : cicloVazio());
+    const cl = clinicaId || (a && (a.info || {}).clinica_id) || (pac.clinicas || [])[0] || '';
+    const info = infoAcomp(pac, base, cl);
+    if (!a) return DB.acompanhamentos.criar({ paciente_id: pac.id, consulta_id: consultaId, plano: base, info }, iniciaisLink(pac.nome));
+    return DB.acompanhamentos.salvar(a.id, plano ? { plano, info, consulta_id: consultaId } : { info });
+  }
+  async function criarAcompDaFicha(p) {
+    const c = await cicloMaisRecente(p.id);
+    return publicarAcomp(p, c ? { consultaId: c.id, clinicaId: c.clinica_id, ciclo: c.registro.ciclo_tratamento } : {});
+  }
+  const calDoAcomp = a => CAL.montar((a && a.plano) || {}, { rotuloProc: rotuloProc(((a && a.plano) || {}).protocolo) });
+  function metaAcomp(cal, R, a) {
+    return [
+      R.diaHoje ? `Dia ${pad(R.diaHoje.n)} de ${cal.total}` : !cal.inicio ? 'Dia 01 a definir' : CAL.isoHoje() < CAL.iso(cal.inicio) ? `começa ${CAL.diaCurto(cal.inicio)}` : 'calendário concluído',
+      R.hojeTotal ? `hoje: ${R.hojeFeitas} de ${R.hojeTotal} ${R.hojeTotal === 1 ? 'marcada' : 'marcadas'}` : '',
+      a.paciente_viu_em ? `último acesso ${CAL.quando(a.paciente_viu_em)}` : 'ainda não entrou'
+    ].filter(Boolean);
+  }
+  async function copiarLink(url) {
+    try { await navigator.clipboard.writeText(url); toast('Link copiado.'); }
+    catch (e) { abrirDialogo({ titulo: 'Link da paciente', corpo: `<p class="small muted" style="margin-bottom:8px">Copie o link:</p><input id="lk-acomp" readonly value="${esc(url)}" aria-label="Link da paciente">`, aoAbrir: d => { const i = d.querySelector('#lk-acomp'); i.focus(); i.select(); } }); }
+  }
+  function enviarLinkWhats(p, a) {
+    const msg = `Olá, ${primeiroNome(p)}! Este é o seu acompanhamento do tratamento, com o calendário das medicações para marcar o que já usou:\n${linkAcomp(a)}\nPara entrar, digite os ${PIN_DIGITOS} primeiros números do seu CPF.\n${nomeMedica()}`;
+    window.open(`https://wa.me/${telefoneWhats(p.telefone)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  }
+  function acompInicioHTML(acs, ps) {
+    const lim = CAL.iso(new Date(Date.now() - 3 * 864e5));
+    const linhas = (acs || []).filter(a => a.ativo).map(a => {
+      const p = ps.find(x => x.id === a.paciente_id); if (!p) return null;
+      const cal = calDoAcomp(a); const R = CAL.resumo(cal, a.marcacoes);
+      if (cal.inicio && R.ultimoDia && R.ultimoDia.id < lim) return null; // ciclo já terminou
+      return { a, p, cal, R };
+    }).filter(Boolean);
+    if (!linhas.length) return '';
+    return `<h2 class="rule">Acompanhamento online</h2><ul class="list">${linhas.map(({ a, p, cal, R }) => `<li><a class="row" href="#acompanhamento-${esc(p.id)}"><span class="avatar" aria-hidden="true">${esc(iniciais(p.nome))}</span><span class="grow"><span class="title">${esc(p.nome)}</span><span class="meta">${metaAcomp(cal, R, a).map(t => `<span>${esc(t)}</span>`).join('')}</span></span>${R.semMarcar ? `<span class="chip warn">${R.semMarcar} sem marcação</span>` : R.hojeTotal && R.hojeFeitas === R.hojeTotal ? '<span class="chip ok">Hoje completo</span>' : ''}${ICON.chev.replace('<svg', '<svg class="chev"')}</a></li>`).join('')}</ul>`;
+  }
+  // ficha da paciente: cartão com o link (aparece para quem já tem acompanhamento ou consulta de fertilidade)
+  async function desenharCardAcomp(box, p, cs) {
+    if (!box) return;
+    const a = await DB.acompanhamentos.daPaciente(p.id).catch(() => null);
+    if (!box.isConnected) return;
+    if (!a && !cs.some(c => areaDe(c) === 'Fertilidade')) { box.hidden = true; return; }
+    box.hidden = false;
+    const semCpf = pinDe(p) ? '' : `<p class="small acomp-aviso">${ICON.alert}<span>Cadastre o CPF na ficha: ${esc(primeiroNome(p))} entra com os ${PIN_DIGITOS} primeiros números dele.</span></p>`;
+    const cab = txt => `<div class="acomp-cab"><span class="etapa-ic" aria-hidden="true">${PDF.iconeSVG('calendario')}</span><div class="grow"><h2 id="acomp-card-tit">Acompanhamento online</h2>${txt}</div></div>`;
+    if (!a) {
+      box.innerHTML = `${cab(`<p class="small muted">Uma página só de ${esc(primeiroNome(p))}, com o plano do ciclo e o calendário das medicações para ela marcar o que já usou. O link tem as iniciais dela e ela entra com os ${PIN_DIGITOS} primeiros números do CPF.</p>`)}${semCpf}
+        <div class="actions"><button type="button" class="btn btn-primary" data-x="acomp-criar">${ICON.plus}Criar acompanhamento</button></div>`;
+    } else {
+      const cal = calDoAcomp(a); const R = CAL.resumo(cal, a.marcacoes);
+      box.innerHTML = `${cab(`<p class="acomp-url"><a href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${esc(linkCurto(a))}</a>${a.ativo ? '' : ' <span class="chip warn">Link bloqueado</span>'}</p><p class="small muted">${metaAcomp(cal, R, a).map(esc).join(' · ')}${R.semMarcar ? ` · <b class="acomp-falta">${R.semMarcar} sem marcação</b>` : ''}</p>`)}${semCpf}
+        <div class="actions"><a class="btn btn-primary" href="#acompanhamento-${esc(p.id)}">${ICON.open}Abrir acompanhamento</a><button type="button" class="btn btn-ghost" data-x="acomp-copiar">Copiar link</button><button type="button" class="btn btn-ghost" data-x="acomp-whats">${ICON.share}Enviar por WhatsApp</button></div>`;
+    }
+    box.onclick = async e => {
+      const b = e.target.closest('[data-x]'); if (!b) return;
+      if (b.dataset.x === 'acomp-criar') await ocupado(b, async () => { await criarAcompDaFicha(p); location.hash = '#acompanhamento-' + p.id; }).catch(falha);
+      else if (b.dataset.x === 'acomp-copiar') copiarLink(linkAcomp(a));
+      else if (b.dataset.x === 'acomp-whats') enviarLinkWhats(p, a);
+    };
+  }
+
+  // tela da médica: link, situação, recado, calendário com as marcações e o plano (editável)
+  let acSalvar = null, acTimer = null;
+  async function salvarAcompPendente() { clearTimeout(acTimer); if (acSalvar) { const f = acSalvar; acSalvar = null; await f(); } }
+  async function viewAcompanhamento(main, pid) {
+    main.innerHTML = `<div class="skeleton"></div>`;
+    const [p, a0, cs] = await Promise.all([DB.pacientes.get(pid), DB.acompanhamentos.daPaciente(pid), DB.consultas.list({ pacienteId: pid }).catch(() => [])]);
+    if (!p) { main.innerHTML = `<div class="empty"><h2>Paciente não encontrada</h2><p><a href="#pacientes">Voltar para pacientes</a></p></div>`; return; }
+    const voltar = `<a class="back" href="#paciente-${esc(pid)}">${ICON.back}Ficha da paciente</a>`;
+    if (!a0) {
+      main.innerHTML = `${voltar}<div class="empty"><img src="${A['logo-symbol']}" alt=""><h2>Acompanhamento online</h2><p>Uma página só de ${esc(primeiroNome(p))}, com o plano do ciclo e o calendário das medicações para ela marcar o que já usou. O plano vem do ciclo da última consulta de fertilidade.</p><button type="button" class="btn btn-primary" data-x="acomp-criar">${ICON.plus}Criar acompanhamento</button></div>`;
+      const b = main.querySelector('[data-x="acomp-criar"]');
+      b.addEventListener('click', () => ocupado(b, async () => { await criarAcompDaFicha(p); await viewAcompanhamento(main, pid); }).catch(falha));
+      return;
+    }
+    let a = a0;
+    const plano = { ...cicloVazio(), ...JSON.parse(JSON.stringify(a.plano || {})) };
+    const clinicaId = (a.info || {}).clinica_id || (cs.find(c => c.id === a.consulta_id) || cs[0] || {}).clinica_id || p.clinicas[0] || '';
+    const pin = pinDe(p);
+    main.innerHTML = `<div id="ac-view">${voltar}
+      <div class="page-head acomp-head"><div><p class="eyebrow">Acompanhamento online</p><h1 class="wrap-any">${esc(p.nome)}</h1></div><span id="savestate" class="savestate" role="status">Salvo</span></div>
+      <section class="card acomp-link" aria-labelledby="ac-link-tit">
+        <p class="label" id="ac-link-tit">Link da paciente</p>
+        <p class="acomp-url"><a href="${esc(linkAcomp(a))}" target="_blank" rel="noopener" data-ac-url>${esc(linkCurto(a))}</a></p>
+        <p class="small muted">${pin ? `${esc(primeiroNome(p))} entra com os ${PIN_DIGITOS} primeiros números do CPF: <b>${esc(pin)}</b>.` : ''}</p>
+        ${pin ? '' : `<p class="small acomp-aviso">${ICON.alert}<span>Cadastre o CPF na ficha: é com os ${PIN_DIGITOS} primeiros números dele que ${esc(primeiroNome(p))} entra.</span></p>`}
+        <div class="actions"><button type="button" class="btn btn-ghost" data-x="ac-copiar">Copiar link</button><button type="button" class="btn btn-ghost" data-x="ac-whats">${ICON.share}Enviar por WhatsApp</button><a class="btn btn-quiet" href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${ICON.open}Ver como a paciente</a></div>
+        <label class="check"><input type="checkbox" id="ac-ativo" ${a.ativo ? 'checked' : ''}> Acesso liberado (desmarque para bloquear o link)</label>
+      </section>
+      <div class="stats acomp-stats" role="list" id="ac-stats"></div>
+      <p class="small muted acomp-acesso" id="ac-acesso"></p>
+      <section class="card" aria-labelledby="ac-rec-tit">
+        <h2 id="ac-rec-tit" class="acomp-h2">Recado para a paciente</h2>
+        <p class="small muted">Aparece em destaque no alto da página dela. Ex.: mudança de dose, horário do próximo ultrassom.</p>
+        <label class="field" style="margin-top:8px"><span>Recado</span><textarea id="ac-recado" rows="3" maxlength="2000" placeholder="Ex.: a partir de hoje, Gonal-f 150 UI.">${esc(a.recado || '')}</textarea></label>
+      </section>
+      <div class="acomp-cal-tit"><h2 class="rule">Calendário e marcações</h2><button type="button" class="btn btn-ghost" data-x="ac-atualizar">Atualizar</button></div>
+      <p class="small muted">O que a paciente marca aparece aqui. Você também pode marcar por ela (ex.: ela avisou por telefone).</p>
+      <div id="ac-cal" data-sec="cal"></div>
+      <details class="card dobra" id="ac-plano">
+        <summary><h2>Plano do tratamento</h2>${ICON.down.replace('<svg', '<svg class="tog"')}</summary>
+        <p class="small muted">Medicações, controles e a data do procedimento que ${esc(primeiroNome(p))} vê. As mudanças aparecem para ela assim que salvas.</p>
+        <div class="actions" style="margin:12px 0"><button type="button" class="btn btn-ghost" data-x="ac-trazer">${ICON.layers}Trazer o ciclo da última consulta</button></div>
+        <div id="ac-ciclo"></div>
+      </details></div>`;
+    const V = $('#ac-view', main);
+    const desenharCal = () => {
+      const cal = CAL.montar(plano, { rotuloProc: rotuloProc(plano.protocolo) }); const R = CAL.resumo(cal, a.marcacoes);
+      $('#ac-stats', V).innerHTML = `
+        <div class="stat" role="listitem"><b>${R.diaHoje ? `Dia ${pad(R.diaHoje.n)}` : '—'}</b><span>${R.diaHoje ? `de ${cal.total} dias do calendário` : esc(metaAcomp(cal, R, a)[0])}</span></div>
+        <div class="stat" role="listitem"><b>${R.hojeTotal ? `${R.hojeFeitas}/${R.hojeTotal}` : '—'}</b><span>doses de hoje marcadas</span></div>
+        <div class="stat" role="listitem"><b>${R.semMarcar}</b><span>${R.semMarcar === 1 ? 'dose' : 'doses'} sem marcação antes de hoje</span></div>`;
+      $('#ac-acesso', V).textContent = `${a.paciente_viu_em ? `Último acesso da paciente: ${CAL.quando(a.paciente_viu_em)}.` : 'A paciente ainda não entrou.'}${a.paciente_mudou_em ? ` Última marcação ou anotação: ${CAL.quando(a.paciente_mudou_em)}.` : ''}`;
+      $('#ac-cal', V).innerHTML = cal.dias.length ? CAL.htmlDias(cal, { marcacoes: a.marcacoes || {}, notas: a.notas || {} }) : '<p class="muted">Sem dias no calendário.</p>';
+    };
+    const desenharPlano = () => { const box = $('#ac-ciclo', V); box.innerHTML = cicloCamposHTML('acp', plano); ligarCiclo(box, plano, () => { agendar(); desenharCal(); }); };
+    const salvar = async (extra = {}) => {
+      try {
+        const novo = await DB.acompanhamentos.salvar(a.id, { plano, recado: $('#ac-recado', V).value, info: infoAcomp(p, plano, clinicaId), ...extra });
+        a = { ...a, ...novo }; marcarSalvo('', `Salvo às ${fmtHora(new Date().toISOString())} — a paciente já vê`); if (V.isConnected) desenharCal();
+      } catch (e) { marcarSalvo('error', 'Não salvo'); falha(e); }
+    };
+    const agendar = () => { marcarSalvo('saving', 'Salvando…'); acSalvar = salvar; clearTimeout(acTimer); acTimer = setTimeout(() => salvarAcompPendente(), 900); };
+    desenharCal(); desenharPlano();
+    $('#ac-plano', V).addEventListener('ciclo-redesenhar', () => desenharPlano());
+    $('#ac-recado', V).addEventListener('input', agendar);
+    $('#ac-ativo', V).addEventListener('change', async e => {
+      const el = e.target;
+      if (!el.checked && !(await confirmar(`Bloquear o link de ${primeiroNome(p)}? Ela sai da página e só consegue entrar de novo quando você liberar.`, { ok: 'Bloquear link', perigo: true, titulo: 'Bloquear acesso' }))) { el.checked = true; return; }
+      await salvarAcompPendente(); await salvar({ ativo: el.checked }); toast(el.checked ? 'Acesso liberado.' : 'Link bloqueado.');
+    });
+    const recarregar = async () => { const n = await DB.acompanhamentos.daPaciente(pid); if (n) { a = { ...a, marcacoes: n.marcacoes, notas: n.notas, paciente_viu_em: n.paciente_viu_em, paciente_mudou_em: n.paciente_mudou_em }; desenharCal(); } };
+    V.addEventListener('click', async e => {
+      const d = e.target.closest('#ac-cal button[data-chave]');
+      if (d) {
+        const feito = d.getAttribute('aria-pressed') !== 'true';
+        try { a.marcacoes = await DB.acompanhamentos.marcar(a.id, d.dataset.chave, feito); desenharCal(); const f = $(`#ac-cal [data-chave="${CSS.escape(d.dataset.chave)}"]`, V); if (f) f.focus({ preventScroll: true }); toast(feito ? 'Marcado pela equipe.' : 'Marcação desfeita.'); } catch (er) { falha(er); }
+        return;
+      }
+      const b = e.target.closest('[data-x]'); if (!b) return;
+      const x = b.dataset.x;
+      if (x === 'ac-copiar') copiarLink(linkAcomp(a));
+      else if (x === 'ac-whats') enviarLinkWhats(p, a);
+      else if (x === 'ac-atualizar') ocupado(b, recarregar).catch(falha);
+      else if (x === 'ac-trazer') {
+        const c = await cicloMaisRecente(pid);
+        if (!c) return toast('Nenhuma consulta de fertilidade com ciclo preenchido.', true);
+        if (!(await confirmar(`Trocar o plano pelo ciclo da consulta de ${fmtData(c.data)}? As marcações que a paciente já fez continuam guardadas.`, { ok: 'Trazer ciclo', titulo: 'Plano do tratamento' }))) return;
+        Object.keys(plano).forEach(k => delete plano[k]); Object.assign(plano, copiaCiclo(c.registro.ciclo_tratamento));
+        desenharPlano(); desenharCal(); await salvarAcompPendente(); await salvar({ consulta_id: c.id }); toast('Plano atualizado com o ciclo da consulta.');
+      }
+    });
+    const aoVoltar = () => { if (document.visibilityState === 'visible' && V.isConnected && rotaAtual === 'acompanhamento-' + pid) recarregar().catch(() => {}); else if (!V.isConnected || rotaAtual !== 'acompanhamento-' + pid) document.removeEventListener('visibilitychange', aoVoltar); };
+    document.addEventListener('visibilitychange', aoVoltar);
   }
 
   /* =====================================================================
