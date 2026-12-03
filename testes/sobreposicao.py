@@ -97,7 +97,7 @@ async def main(larguras):
                 await pg.goto(BASE + '#paciente-' + pac); await pg.wait_for_timeout(600); await chk(f'{w} ficha-acomp')
                 raiz = BASE.rsplit('/', 1)[0] + '/'
                 pp = await pg.context.new_page(); pp.on('pageerror', lambda e: pg.erros.append('paciente: ' + str(e)))
-                await pp.goto(raiz + 'mariana-sl'); await pp.wait_for_timeout(700); await chk(f'{w} paciente-pin', None, pp)
+                await pp.goto(raiz + 'marianasl'); await pp.wait_for_timeout(700); await chk(f'{w} paciente-pin', None, pp)
                 await pp.fill('#pin', '000000'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(500); await chk(f'{w} paciente-pin-errado', None, pp)
                 await pp.fill('#pin', '529982'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(900)
                 await pp.click('[data-sec="hoje"] .ac-dose >> nth=0'); await pp.wait_for_timeout(500)

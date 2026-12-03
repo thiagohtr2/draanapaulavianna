@@ -25,7 +25,7 @@ Funciona no celular, tablet e computador. Site estático (HTML, CSS e JavaScript
 - **Vercel** ou **GitHub Pages**: suba a pasta num repositório e publique.
 Depois aponte um domínio próprio, se quiser.
 
-O link curto de cada paciente (`site/mariana-sl`, ver *Acompanhamento online*) usa o arquivo `_redirects`, que o
+O link curto de cada paciente (`site/anapmv`, ver *Acompanhamento online*) usa o arquivo `_redirects`, que o
 Netlify lê sozinho. Em outra hospedagem, crie a regra equivalente: qualquer endereço de um nível só que
 não seja um arquivo abre `paciente.html`.
 
@@ -152,10 +152,13 @@ e horário), data e horário do procedimento, jejum calculado e orientações pa
 ## Acompanhamento online (página da paciente)
 Uma página só da paciente, no celular dela, com o calendário das medicações do ciclo para ela **tocar em
 cada dose depois de usar**. A equipe acompanha e pode mudar tudo.
-- **Link com o nome**: o endereço é o site seguido do primeiro nome e das iniciais do sobrenome, sem
-  “de/da/dos” (Mariana Souza Lima → `site/mariana-sl`; Paula Teixeira → `site/paula-t`). Se já existir
-  outro igual, vira `mariana-sl2`. Na tela do acompanhamento, **Trocar link** deixa escolher outro (letras,
-  números e hífen); o link antigo deixa de funcionar, mas quem já estava conectada vai sozinha para o novo.
+- **Link com o nome**: o endereço é o site seguido do primeiro nome e das iniciais dos outros nomes, sem
+  hífen e sem “de/da/dos” (Ana Paula Melo Viana → `site/anapmv`; Paula Teixeira → `site/paulat`). Se o
+  nome for composto, ele entra inteiro (Ana Paula Melo Viana → `site/anapaulamv`): o app reconhece os
+  compostos mais comuns (Ana/Maria + Paula, Clara, Beatriz, Luiza, Eduarda…). Se já existir outro igual,
+  vira `anapmv2`. Na tela do acompanhamento, **Trocar link** mostra as duas opções (nome simples ou
+  composto) para escolher com um toque, ou deixa escrever outro; o link antigo deixa de funcionar, mas
+  quem já estava conectada vai sozinha para o novo.
 - **Entrada com PIN**: a paciente digita os **6 primeiros números do CPF** (o CPF precisa estar na ficha).
   Pode continuar conectada no aparelho (30 dias). Depois de 5 erros seguidos o link espera 15 minutos.
 - **Criar**: na consulta de fertilidade, em *Ciclo e livreto*, **Criar acompanhamento online** (ou pela

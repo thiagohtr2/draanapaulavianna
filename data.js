@@ -240,12 +240,12 @@
 
   const normTxt = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-  // link da paciente: primeiro nome + iniciais do sobrenome (mariana-sl) e, se já houver outro igual,
-  // um número (mariana-sl2…). A médica também pode escolher outro (letras, números e hífen).
+  // link da paciente: primeiro nome (ou o nome composto) + iniciais dos outros nomes, sem hífen
+  // (anapmv, anapaulamv) e, se já houver outro igual, um número (anapmv2…). A médica pode escolher outro.
   const SLUGS_RESERVADOS = ['assets', 'vendor', 'supabase', 'testes', 'index', 'paciente'];
-  const normSlug = s => normTxt(s).replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 40).replace(/-+$/, '');
-  const slugValido = s => typeof s === 'string' && s.length >= 2 && s.length <= 40 && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(s);
-  const baseSlug = b => { const x = normSlug(b); return x.length >= 2 ? x.slice(0, 36).replace(/-+$/, '') : 'ciclo'; };
+  const normSlug = s => normTxt(s).replace(/[^a-z0-9]+/g, '').replace(/^[^a-z]+/, '').slice(0, 40);
+  const slugValido = s => typeof s === 'string' && /^[a-z][a-z0-9]{1,39}$/.test(s);
+  const baseSlug = b => { const x = normSlug(b); return x.length >= 2 ? x.slice(0, 36) : 'ciclo'; };
   function proximoSlug(base, usados) {
     for (let i = 1; i < 1000; i++) { const s = i === 1 ? base : base + i; if (!usados.includes(s) && !SLUGS_RESERVADOS.includes(s)) return s; }
     throw new Error('Não há link livre para este nome.');
@@ -253,7 +253,7 @@
   function conferirSlug(c) {
     if (c.slug === undefined) return;
     if (SLUGS_RESERVADOS.includes(c.slug)) throw new Error('Esse nome é usado pelo próprio site. Escolha outro.');
-    if (!slugValido(c.slug)) throw new Error('Use de 2 a 40 letras, números ou hífen, começando por uma letra.');
+    if (!slugValido(c.slug)) throw new Error('Use de 2 a 40 letras ou números, começando por uma letra.');
   }
   // o que a médica grava (as marcações e anotações da paciente só mudam uma a uma)
   const camposAcomp = c => Object.fromEntries(['plano', 'info', 'recado', 'ativo', 'consulta_id', 'slug'].filter(k => c[k] !== undefined).map(k => [k, c[k]]));
@@ -268,7 +268,7 @@
       [/rate limit/i, 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'],
       [/Failed to fetch|NetworkError|Load failed/i, 'Sem conexão com o servidor. Verifique a internet e tente de novo.'],
       [/acompanhamentos_slug_key/i, 'Este link já é de outra paciente. Escolha outro.'],
-      [/acompanhamentos_slug_check/i, 'Use de 2 a 40 letras, números ou hífen, começando por uma letra.'],
+      [/acompanhamentos_slug_check/i, 'Use de 2 a 40 letras ou números, começando por uma letra.'],
       [/violates foreign key.*consultas/i, 'Esta paciente ou clínica tem consultas registradas e não pode ser excluída.'],
       [/violates foreign key/i, 'Há registros ligados a este item; ele não pode ser excluído.']
     ];
