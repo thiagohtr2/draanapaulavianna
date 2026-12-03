@@ -25,7 +25,7 @@ Funciona no celular, tablet e computador. Site estático (HTML, CSS e JavaScript
 - **Vercel** ou **GitHub Pages**: suba a pasta num repositório e publique.
 Depois aponte um domínio próprio, se quiser.
 
-O link curto de cada paciente (`site/msl`, ver *Acompanhamento online*) usa o arquivo `_redirects`, que o
+O link curto de cada paciente (`site/mariana-sl`, ver *Acompanhamento online*) usa o arquivo `_redirects`, que o
 Netlify lê sozinho. Em outra hospedagem, crie a regra equivalente: qualquer endereço de um nível só que
 não seja um arquivo abre `paciente.html`.
 
@@ -152,8 +152,10 @@ e horário), data e horário do procedimento, jejum calculado e orientações pa
 ## Acompanhamento online (página da paciente)
 Uma página só da paciente, no celular dela, com o calendário das medicações do ciclo para ela **tocar em
 cada dose depois de usar**. A equipe acompanha e pode mudar tudo.
-- **Link com as iniciais**: o endereço é o site seguido das iniciais do nome, sem “de/da/dos”
-  (Mariana Souza Lima → `site/msl`). Se já existir outra paciente com as mesmas iniciais, vira `msl2`.
+- **Link com o nome**: o endereço é o site seguido do primeiro nome e das iniciais do sobrenome, sem
+  “de/da/dos” (Mariana Souza Lima → `site/mariana-sl`; Paula Teixeira → `site/paula-t`). Se já existir
+  outro igual, vira `mariana-sl2`. Na tela do acompanhamento, **Trocar link** deixa escolher outro (letras,
+  números e hífen); o link antigo deixa de funcionar, mas quem já estava conectada vai sozinha para o novo.
 - **Entrada com PIN**: a paciente digita os **6 primeiros números do CPF** (o CPF precisa estar na ficha).
   Pode continuar conectada no aparelho (30 dias). Depois de 5 erros seguidos o link espera 15 minutos.
 - **Criar**: na consulta de fertilidade, em *Ciclo e livreto*, **Criar acompanhamento online** (ou pela
@@ -242,7 +244,7 @@ periodicamente, ou assine o plano Pro (backup diário).
 - `index.html`, `styles.css`, `app.js` — interface
 - `pdf.js` — geração dos documentos em PDF (receituário, exames, atestado, folhetos, orçamento, registro, livreto do ciclo)
 - `ciclo.js` — calendário do ciclo (dias, doses, controles e punção) usado no acompanhamento online
-- `paciente.html` + `portal.js` — página da paciente (PIN e painel); `_redirects` faz o link curto `site/<iniciais>`
+- `paciente.html` + `portal.js` — página da paciente (PIN e painel); `_redirects` faz o link curto `site/<nome-iniciais>`
 - `data.js` — acesso ao banco (Supabase) ou modo demonstração
 - `config.js` — URL e chave pública do Supabase
 - `modelos-base.js` — modelos básicos de atestado

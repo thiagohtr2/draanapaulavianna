@@ -921,10 +921,39 @@
      ===================================================================== */
   const PIN_DIGITOS = 6;
   const CONECTIVOS = ['da', 'de', 'do', 'das', 'dos', 'e', 'di', 'du', 'del', 'della', 'van', 'von', 'y'];
-  function iniciaisLink(nome) {
-    const partes = norm(nome).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(x => x && !CONECTIVOS.includes(x));
-    const s = partes.map(x => x[0]).join('');
-    return (s.length >= 2 ? s : (partes[0] || 'pc').slice(0, 3)).slice(0, 10);
+  // link: primeiro nome + iniciais do sobrenome, sem “de/da/dos” (Mariana Souza Lima → mariana-sl)
+  const slugDe = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 40).replace(/-+$/, '');
+  function nomeLink(nome) {
+    const partes = norm(nome).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+    if (!partes.length) return 'ciclo';
+    const resto = partes.slice(1).filter(x => !CONECTIVOS.includes(x)).map(x => x[0]).join('').slice(0, 6);
+    return slugDe(partes[0].slice(0, 20) + (resto ? '-' + resto : ''));
+  }
+  function trocarLinkAcomp(p, a, depois) {
+    const sug = nomeLink(p.nome_social || p.nome);
+    const site = new URL('.', location.href).href.replace(/^https?:\/\//, '');
+    abrirDialogo({
+      titulo: 'Trocar o link',
+      corpo: `<form id="lk-f" class="stack" novalidate>
+        ${campo('Novo link (letras, números e hífen)', `<input id="lk-novo" value="${esc(a.slug === sug ? a.slug : sug)}" maxlength="40" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="lk-previa">`)}
+        <p class="small muted wrap-any" id="lk-previa" aria-live="polite"></p>
+        <p class="small acomp-aviso">${ICON.alert}<span>O link atual (<b>${esc(a.slug)}</b>) deixa de funcionar. Envie o novo para ${esc(primeiroNome(p))}: ela entra de novo com o PIN.</span></p>
+      </form>`,
+      rodape: `<button class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-primary" data-ok>Salvar link</button>`,
+      aoAbrir: (d, fechar) => {
+        const inp = d.querySelector('#lk-novo'), prev = d.querySelector('#lk-previa');
+        const mostrar = () => { prev.innerHTML = `Vai ficar: <b>${esc(site + (slugDe(inp.value) || '…'))}</b>`; erroCampo(inp, ''); };
+        inp.addEventListener('input', mostrar); mostrar(); inp.select();
+        d.querySelector('#lk-f').addEventListener('submit', e => { e.preventDefault(); d.querySelector('[data-ok]').click(); });
+        d.querySelector('[data-ok]').addEventListener('click', e => ocupado(e.currentTarget, async () => {
+          const s = slugDe(inp.value);
+          if (s.length < 2) { erroCampo(inp, 'Use pelo menos 2 letras.'); inp.focus(); return; }
+          if (s === a.slug) { fechar(); return; }
+          try { const n = await DB.acompanhamentos.salvar(a.id, { slug: s }); fechar(); toast(`Link trocado: ${linkCurto(n)}. Envie o novo para ${primeiroNome(p)}.`); depois && depois(n); }
+          catch (err) { erroCampo(inp, err.message || 'Não foi possível trocar o link.'); inp.focus(); }
+        }));
+      }
+    });
   }
   const linkAcomp = a => new URL(a.slug, new URL('.', location.href)).href;
   const linkCurto = a => linkAcomp(a).replace(/^https?:\/\//, '');
@@ -949,7 +978,7 @@
     const base = plano || (a && a.plano && a.plano.protocolo ? a.plano : cicloVazio());
     const cl = clinicaId || (a && (a.info || {}).clinica_id) || (pac.clinicas || [])[0] || '';
     const info = infoAcomp(pac, base, cl);
-    if (!a) return DB.acompanhamentos.criar({ paciente_id: pac.id, consulta_id: consultaId, plano: base, info }, iniciaisLink(pac.nome));
+    if (!a) return DB.acompanhamentos.criar({ paciente_id: pac.id, consulta_id: consultaId, plano: base, info }, nomeLink(pac.nome_social || pac.nome));
     return DB.acompanhamentos.salvar(a.id, plano ? { plano, info, consulta_id: consultaId } : { info });
   }
   async function criarAcompDaFicha(p) {
@@ -1033,7 +1062,7 @@
         <p class="acomp-url"><a href="${esc(linkAcomp(a))}" target="_blank" rel="noopener" data-ac-url>${esc(linkCurto(a))}</a></p>
         <p class="small muted">${pin ? `${esc(primeiroNome(p))} entra com os ${PIN_DIGITOS} primeiros números do CPF: <b>${esc(pin)}</b>.` : ''}</p>
         ${pin ? '' : `<p class="small acomp-aviso">${ICON.alert}<span>Cadastre o CPF na ficha: é com os ${PIN_DIGITOS} primeiros números dele que ${esc(primeiroNome(p))} entra.</span></p>`}
-        <div class="actions"><button type="button" class="btn btn-ghost" data-x="ac-copiar">Copiar link</button><button type="button" class="btn btn-ghost" data-x="ac-whats">${ICON.share}Enviar por WhatsApp</button><a class="btn btn-quiet" href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${ICON.open}Ver como a paciente</a></div>
+        <div class="actions"><button type="button" class="btn btn-ghost" data-x="ac-copiar">Copiar link</button><button type="button" class="btn btn-ghost" data-x="ac-whats">${ICON.share}Enviar por WhatsApp</button><button type="button" class="btn btn-ghost" data-x="ac-trocar-link">Trocar link</button><a class="btn btn-quiet" href="${esc(linkAcomp(a))}" target="_blank" rel="noopener">${ICON.open}Ver como a paciente</a></div>
         <label class="check"><input type="checkbox" id="ac-ativo" ${a.ativo ? 'checked' : ''}> Acesso liberado (desmarque para bloquear o link)</label>
       </section>
       <div class="stats acomp-stats" role="list" id="ac-stats"></div>
@@ -1090,6 +1119,7 @@
       const x = b.dataset.x;
       if (x === 'ac-copiar') copiarLink(linkAcomp(a));
       else if (x === 'ac-whats') enviarLinkWhats(p, a);
+      else if (x === 'ac-trocar-link') { await salvarAcompPendente(); trocarLinkAcomp(p, a, () => viewAcompanhamento(main, pid).catch(falha)); }
       else if (x === 'ac-atualizar') ocupado(b, recarregar).catch(falha);
       else if (x === 'ac-trazer') {
         const c = await cicloMaisRecente(pid);
