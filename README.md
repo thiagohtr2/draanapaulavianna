@@ -25,6 +25,10 @@ Funciona no celular, tablet e computador. Site estático (HTML, CSS e JavaScript
 - **Vercel** ou **GitHub Pages**: suba a pasta num repositório e publique.
 Depois aponte um domínio próprio, se quiser.
 
+O link curto de cada paciente (`site/msl`, ver *Acompanhamento online*) usa o arquivo `_redirects`, que o
+Netlify lê sozinho. Em outra hospedagem, crie a regra equivalente: qualquer endereço de um nível só que
+não seja um arquivo abre `paciente.html`.
+
 ## 3. Ajustes de login no Supabase
 - **Authentication → URL Configuration**: em *Site URL* coloque o endereço do site
   (para os e-mails de confirmação e de "esqueci a senha" voltarem ao lugar certo).
@@ -145,6 +149,26 @@ e horário), data e horário do procedimento, jejum calculado e orientações pa
   suspensão, contatos, preparo, jejum, orientações do dia). Vêm 4 sugeridos — **preencha os telefones,
   WhatsApp e e-mail da equipe** e revise os textos clínicos. O modelo é escolhido pelo tratamento.
 
+## Acompanhamento online (página da paciente)
+Uma página só da paciente, no celular dela, com o calendário das medicações do ciclo para ela **tocar em
+cada dose depois de usar**. A equipe acompanha e pode mudar tudo.
+- **Link com as iniciais**: o endereço é o site seguido das iniciais do nome, sem “de/da/dos”
+  (Mariana Souza Lima → `site/msl`). Se já existir outra paciente com as mesmas iniciais, vira `msl2`.
+- **Entrada com PIN**: a paciente digita os **6 primeiros números do CPF** (o CPF precisa estar na ficha).
+  Pode continuar conectada no aparelho (30 dias). Depois de 5 erros seguidos o link espera 15 minutos.
+- **Criar**: na consulta de fertilidade, em *Ciclo e livreto*, **Criar acompanhamento online** (ou pela
+  ficha da paciente). Ajustou o ciclo na consulta? **Atualizar o acompanhamento com este ciclo**.
+  Para mandar o link: **Copiar link** ou **Enviar por WhatsApp** (a mensagem já explica o PIN).
+- **O que a paciente vê**: o dia do ciclo e a data da punção, o recado da equipe, as doses de hoje para
+  marcar, uma anotação do dia (“como você está?”), os próximos ultrassons e exames, o calendário inteiro
+  (dias passados podem ser marcados depois; os futuros, não), as etapas do tratamento, os cuidados e os
+  contatos da equipe (os mesmos do modelo do livreto).
+- **O que a médica vê e faz** (ficha → *Abrir acompanhamento*, ou pelo Início): o que já foi marcado e as
+  anotações da paciente, doses sem marcação, último acesso; **marcar por ela** (quando avisa por
+  telefone), **recado** que aparece em destaque, **mudar o plano** (dose, horário, dias, controles,
+  punção) — a paciente vê na hora — e **bloquear o link** (ela sai da página na mesma hora).
+- Nada é apagado: o acompanhamento fica guardado junto com a paciente.
+
 ## Orçamentos
 **Novo documento → Orçamento → Usar orçamento padrão**: itens agrupados (honorários médicos,
 procedimentos, laboratório, medicações estimadas), desconto, formas de pagamento, o que inclui e o que
@@ -217,6 +241,8 @@ periodicamente, ou assine o plano Pro (backup diário).
 ## Estrutura
 - `index.html`, `styles.css`, `app.js` — interface
 - `pdf.js` — geração dos documentos em PDF (receituário, exames, atestado, folhetos, orçamento, registro, livreto do ciclo)
+- `ciclo.js` — calendário do ciclo (dias, doses, controles e punção) usado no acompanhamento online
+- `paciente.html` + `portal.js` — página da paciente (PIN e painel); `_redirects` faz o link curto `site/<iniciais>`
 - `data.js` — acesso ao banco (Supabase) ou modo demonstração
 - `config.js` — URL e chave pública do Supabase
 - `modelos-base.js` — modelos básicos de atestado

@@ -18,7 +18,15 @@ LARGURAS = [320, 360, 390, 768, 1024, 1366, 1920]
 
 
 class _Silencioso(http.server.SimpleHTTPRequestHandler):
+    """Servidor estático que imita o _redirects do Netlify: /<iniciais> abre a página da paciente."""
     def log_message(self, *a): pass
+
+    def translate_path(self, path):
+        real = super().translate_path(path)
+        seg = path.split('?', 1)[0].split('#', 1)[0].strip('/')
+        if seg and '/' not in seg and '.' not in seg and not os.path.exists(real):
+            return super().translate_path('/paciente.html')
+        return real
 
 
 @contextlib.contextmanager

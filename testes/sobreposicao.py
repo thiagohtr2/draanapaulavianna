@@ -41,9 +41,10 @@ async def main(larguras):
             b = await navegador(p)
             for w in larguras:
                 pg = await nova_pagina(b, w, 900)
-                async def chk(nome, root=None):
-                    await pg.evaluate("document.querySelectorAll('.toast').forEach(t=>t.remove())")
-                    r = await pg.evaluate(DETECT, root)
+                async def chk(nome, root=None, pagina=None):
+                    q = pagina or pg
+                    await q.evaluate("document.querySelectorAll('.toast').forEach(t=>t.remove())")
+                    r = await q.evaluate(DETECT, root)
                     if r: rel[nome] = r
                 esc = lambda: pg.keyboard.press('Escape')
                 await entrar_demo(pg, BASE)
@@ -81,6 +82,33 @@ async def main(larguras):
                 await pg.goto(BASE + '#paciente-' + pac); await pg.wait_for_timeout(400)
                 await pg.click('[data-aba="docs"]'); await pg.wait_for_timeout(200); await pg.click('[data-x="novo-doc"]'); await pg.wait_for_timeout(250); await pg.click('dialog[open] [data-nd="livreto"]'); await pg.wait_for_timeout(600)
                 await chk(f'{w} dlg-livreto', 'dialog'); await esc(); await pg.wait_for_timeout(150)
+                # acompanhamento online: ficha, tela da médica, Início e a página da paciente (PIN e painel)
+                await pg.goto(BASE + '#paciente-' + pac); await pg.wait_for_timeout(500); await chk(f'{w} ficha-acomp-sem-link', '#acomp-card')
+                await pg.evaluate("""rasc => DB.consultas.get(rasc).then(c => {
+                  const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+                  const ci = { ...c.registro.ciclo_tratamento, inicio: d(-3), dias: '', controles: [{ data: d(1), hora: '08:30', us: true, sangue: true }, { data: d(3), hora: '08:30', us: true, sangue: false }],
+                    final: [{ med: 'Ovidrel 250 mcg', via: 'Subcutânea', data: d(6), hora: '20:00' }, { med: 'Azitromicina 1 g (1 comprimido) ou 500 mg (2 comprimidos), após o jantar', via: 'Oral', data: d(7), hora: '20:00' }],
+                    meds: [{ nome: 'Gonal-f', dose: '225 UI', via: 'Subcutânea', horario: '20:00', de: 1, ate: 9 }, { nome: 'Menopur', dose: '75 UI', via: 'Subcutânea', horario: '20:00', de: 1, ate: 9 }, { nome: 'Cetrotide', dose: '0,25 mg', via: 'Subcutânea', horario: '08:00', de: 5, ate: 9 }],
+                    procedimento: { data: d(8), hora: '08:00' }, obs: 'Traga os exames de sangue a todos os controles.' };
+                  return DB.consultas.save({ ...c, registro: { ...c.registro, ciclo_tratamento: ci } });
+                })""", rasc)
+                await pg.goto(BASE + '#consulta-' + rasc); await pg.reload(); await pg.wait_for_timeout(700)
+                await pg.click('[data-x="acomp-publicar"]'); await pg.wait_for_timeout(900); await chk(f'{w} consulta-acomp', '#s-ciclo')
+                await pg.goto(BASE + '#paciente-' + pac); await pg.wait_for_timeout(600); await chk(f'{w} ficha-acomp')
+                raiz = BASE.rsplit('/', 1)[0] + '/'
+                pp = await pg.context.new_page(); pp.on('pageerror', lambda e: pg.erros.append('paciente: ' + str(e)))
+                await pp.goto(raiz + 'msl'); await pp.wait_for_timeout(700); await chk(f'{w} paciente-pin', None, pp)
+                await pp.fill('#pin', '000000'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(500); await chk(f'{w} paciente-pin-errado', None, pp)
+                await pp.fill('#pin', '529982'); await pp.press('#pin', 'Enter'); await pp.wait_for_timeout(900)
+                await pp.click('[data-sec="hoje"] .ac-dose >> nth=0'); await pp.wait_for_timeout(500)
+                await pp.fill('#nota-hoje', 'Leve cólica à noite, apliquei às 20h10.'); await pp.click('#f-nota button[type=submit]'); await pp.wait_for_timeout(500)
+                await pp.click('.portal-cuidados summary'); await pp.wait_for_timeout(200); await chk(f'{w} paciente-painel', None, pp)
+                await pg.goto(BASE + '#acompanhamento-' + pac); await pg.wait_for_timeout(700)
+                await pg.fill('#ac-recado', 'A partir de hoje, Gonal-f 150 UI. Ultrassom amanhã às 8h30.'); await pg.wait_for_timeout(1300)
+                await pg.click('#ac-plano summary'); await pg.wait_for_timeout(300); await chk(f'{w} acompanhamento-medica')
+                await pp.reload(); await pp.wait_for_timeout(900); await chk(f'{w} paciente-painel-recado', None, pp)
+                await pp.close()
+                await pg.goto(BASE + '#inicio'); await pg.wait_for_timeout(500); await chk(f'{w} inicio-com-acomp')
                 await pg.goto(BASE + '#paciente-' + ps[2]['id']); await pg.wait_for_timeout(400)
                 await pg.click('main .card [data-x="nova"]'); await pg.wait_for_timeout(500); await chk(f'{w} dlg-nova-consulta', 'dialog'); await esc(); await pg.wait_for_timeout(150)
                 await pg.click('[data-aba="docs"]'); await pg.wait_for_timeout(200); await chk(f'{w} ficha-documentos')

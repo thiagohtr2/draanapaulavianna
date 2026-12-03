@@ -484,3 +484,220 @@ alter table public.perfis alter column especialidade set default 'Ginecologia e 
 alter table public.modelos drop constraint if exists modelos_tipo_check;
 alter table public.modelos add constraint modelos_tipo_check
   check (tipo in ('prescricao','exames','atestado','texto','orientacao','orcamento','livreto','ciclo','etapas'));
+-- =====================================================================
+--  v11 — acompanhamento online da paciente.
+--  Cada paciente tem uma página própria, num endereço curto com as iniciais
+--  (ex.: site/msl). Ela entra com os 6 primeiros números do CPF, vê o plano do
+--  tratamento e marca as medicações que já usou; a médica acompanha e muda o
+--  plano pelo app.
+--    plano     = o ciclo (mesmo formato de registro.ciclo_tratamento);
+--    info      = textos da página (primeiro nome, contatos, etapas, cuidados), montados pelo app;
+--    marcacoes = { "AAAA-MM-DD|medicacao|HH:MM": { em, por: 'paciente' | 'medica' } };
+--    notas     = { "AAAA-MM-DD": { texto, em } } (o que a paciente escreve no dia).
+--  A paciente não tem login: só as funções portal_* (security definer) leem e
+--  gravam, com sessão por token (guardado só o hash) e limite de tentativas do PIN.
+--  Nada é apagado: a médica só bloqueia o acesso (ativo = false).
+-- =====================================================================
+create table if not exists public.acompanhamentos (
+  id                uuid primary key default gen_random_uuid(),
+  owner_id          uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  paciente_id       uuid not null unique references public.pacientes(id) on delete restrict,
+  consulta_id       uuid references public.consultas(id) on delete set null,
+  slug              text not null unique check (slug ~ '^[a-z]{2,10}[0-9]{0,3}$'),
+  ativo             boolean not null default true,
+  plano             jsonb not null default '{}'::jsonb,
+  info              jsonb not null default '{}'::jsonb,
+  recado            text not null default '' check (length(recado) <= 2000),
+  marcacoes         jsonb not null default '{}'::jsonb,
+  notas             jsonb not null default '{}'::jsonb,
+  paciente_viu_em   timestamptz,
+  paciente_mudou_em timestamptz,
+  criado_em         timestamptz not null default now(),
+  atualizado_em     timestamptz not null default now()
+);
+create index if not exists acompanhamentos_owner_idx on public.acompanhamentos(owner_id);
+
+-- "atualizado_em" = quando a médica mudou o plano (não quando a paciente marca)
+create or replace function public.tg_acomp_touch() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if (new.plano, new.info, new.recado, new.ativo) is distinct from (old.plano, old.info, old.recado, old.ativo) then
+    new.atualizado_em := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists touch_acompanhamentos on public.acompanhamentos;
+create trigger touch_acompanhamentos before update on public.acompanhamentos for each row execute function public.tg_acomp_touch();
+
+alter table public.acompanhamentos enable row level security;
+drop policy if exists acompanhamentos_ler on public.acompanhamentos;
+create policy acompanhamentos_ler on public.acompanhamentos for select to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists acompanhamentos_criar on public.acompanhamentos;
+create policy acompanhamentos_criar on public.acompanhamentos for insert to authenticated
+  with check (owner_id = (select auth.uid()) and exists (select 1 from public.pacientes p where p.id = paciente_id and p.owner_id = (select auth.uid())));
+drop policy if exists acompanhamentos_mudar on public.acompanhamentos;
+create policy acompanhamentos_mudar on public.acompanhamentos for update to authenticated
+  using (owner_id = (select auth.uid()))
+  with check (owner_id = (select auth.uid()) and exists (select 1 from public.pacientes p where p.id = paciente_id and p.owner_id = (select auth.uid())));
+revoke all on public.acompanhamentos from anon;
+
+-- Sessões da paciente (hash do token) e tentativas erradas do PIN: só as funções acessam
+create table if not exists public.acompanhamento_sessoes (
+  token_hash        text primary key,
+  acompanhamento_id uuid not null references public.acompanhamentos(id) on delete cascade,
+  criado_em         timestamptz not null default now(),
+  expira_em         timestamptz not null
+);
+create index if not exists acomp_sessoes_idx on public.acompanhamento_sessoes(acompanhamento_id);
+alter table public.acompanhamento_sessoes enable row level security;
+revoke all on public.acompanhamento_sessoes from anon, authenticated;
+
+create table if not exists public.acompanhamento_tentativas (
+  id   bigint generated always as identity primary key,
+  slug text not null,
+  em   timestamptz not null default now()
+);
+create index if not exists acomp_tentativas_idx on public.acompanhamento_tentativas(slug, em desc);
+alter table public.acompanhamento_tentativas enable row level security;
+revoke all on public.acompanhamento_tentativas from anon, authenticated;
+
+-- link bloqueado pela médica: quem estava conectada sai (ao liberar de novo, entra com o PIN)
+create or replace function public.tg_acomp_bloqueio() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if old.ativo and not new.ativo then delete from public.acompanhamento_sessoes where acompanhamento_id = new.id; end if;
+  return null;
+end $$;
+revoke all on function public.tg_acomp_bloqueio() from public, anon, authenticated;
+drop trigger if exists bloqueio_acompanhamentos on public.acompanhamentos;
+create trigger bloqueio_acompanhamentos after update of ativo on public.acompanhamentos for each row execute function public.tg_acomp_bloqueio();
+
+-- acompanhamento da sessão (token válido, não vencido, acesso liberado) — uso interno
+create or replace function public.portal_sessao(p_token text) returns public.acompanhamentos
+language sql stable security definer set search_path = '' as $$
+  select a.* from public.acompanhamento_sessoes s
+  join public.acompanhamentos a on a.id = s.acompanhamento_id
+  where s.token_hash = encode(sha256(convert_to(coalesce(p_token, ''), 'UTF8')), 'hex')
+    and s.expira_em > now() and a.ativo
+$$;
+
+-- o que a página da paciente recebe (nada da ficha além do primeiro nome, que vem em info)
+create or replace function public.portal_payload(a public.acompanhamentos) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('slug', a.slug, 'plano', a.plano, 'info', a.info, 'recado', a.recado,
+    'marcacoes', a.marcacoes, 'notas', a.notas, 'atualizado_em', a.atualizado_em)
+$$;
+
+-- entrada: link (iniciais) + 6 primeiros números do CPF; 5 erros seguidos bloqueiam por 15 minutos
+create or replace function public.portal_entrar(p_slug text, p_pin text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_slug   text := lower(left(regexp_replace(coalesce(p_slug, ''), '[^a-zA-Z0-9]', '', 'g'), 20));
+  v_pin    text := left(regexp_replace(coalesce(p_pin, ''), '\D', '', 'g'), 11);
+  v_falhas integer;
+  v_a      public.acompanhamentos;
+  v_cpf    text;
+  v_token  text;
+begin
+  if v_slug = '' then return jsonb_build_object('erro', 'link'); end if;
+  delete from public.acompanhamento_tentativas where em < now() - interval '1 day';
+  select count(*) into v_falhas from public.acompanhamento_tentativas where slug = v_slug and em > now() - interval '15 minutes';
+  if v_falhas >= 5 then return jsonb_build_object('erro', 'bloqueado'); end if;
+  select a.* into v_a from public.acompanhamentos a where a.slug = v_slug and a.ativo;
+  if v_a.id is not null then
+    select regexp_replace(p.cpf, '\D', '', 'g') into v_cpf from public.pacientes p where p.id = v_a.paciente_id;
+  end if;
+  if v_a.id is null or length(coalesce(v_cpf, '')) < 6 or length(v_pin) <> 6 or v_pin <> left(v_cpf, 6) then
+    insert into public.acompanhamento_tentativas (slug) values (v_slug);
+    return jsonb_build_object('erro', case when v_falhas + 1 >= 5 then 'bloqueado' else 'pin' end, 'restam', greatest(0, 4 - v_falhas));
+  end if;
+  delete from public.acompanhamento_tentativas where slug = v_slug;
+  delete from public.acompanhamento_sessoes where expira_em < now();
+  v_token := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  insert into public.acompanhamento_sessoes (token_hash, acompanhamento_id, expira_em)
+    values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), v_a.id, now() + interval '30 days');
+  update public.acompanhamentos set paciente_viu_em = now() where id = v_a.id;
+  return jsonb_build_object('token', v_token, 'dados', public.portal_payload(v_a));
+end $$;
+
+create or replace function public.portal_dados(p_token text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_a public.acompanhamentos;
+begin
+  select * into v_a from public.portal_sessao(p_token);
+  if v_a.id is null then return jsonb_build_object('erro', 'sessao'); end if;
+  update public.acompanhamentos set paciente_viu_em = now() where id = v_a.id;
+  return jsonb_build_object('dados', public.portal_payload(v_a));
+end $$;
+
+-- a paciente marca (ou desmarca) uma dose
+create or replace function public.portal_marcar(p_token text, p_chave text, p_feito boolean) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_a public.acompanhamentos; v_m jsonb;
+begin
+  select * into v_a from public.portal_sessao(p_token);
+  if v_a.id is null then return jsonb_build_object('erro', 'sessao'); end if;
+  if p_chave is null or p_chave !~ '^[0-9a-z|:._-]{3,90}$' then return jsonb_build_object('erro', 'chave'); end if;
+  if coalesce(p_feito, false) and not (v_a.marcacoes ? p_chave) and (select count(*) from jsonb_object_keys(v_a.marcacoes)) >= 1500 then
+    return jsonb_build_object('erro', 'limite');
+  end if;
+  update public.acompanhamentos
+     set marcacoes = case when coalesce(p_feito, false)
+                          then marcacoes || jsonb_build_object(p_chave, jsonb_build_object('em', now(), 'por', 'paciente'))
+                          else marcacoes - p_chave end,
+         paciente_mudou_em = now(), paciente_viu_em = now()
+   where id = v_a.id
+   returning marcacoes into v_m;
+  return jsonb_build_object('marcacoes', v_m);
+end $$;
+
+-- a paciente escreve como está no dia (vazio apaga a anotação daquele dia)
+create or replace function public.portal_nota(p_token text, p_dia text, p_texto text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_a public.acompanhamentos; v_n jsonb; v_t text := left(trim(coalesce(p_texto, '')), 600);
+begin
+  select * into v_a from public.portal_sessao(p_token);
+  if v_a.id is null then return jsonb_build_object('erro', 'sessao'); end if;
+  if p_dia is null or p_dia !~ '^(\d{4}-\d{2}-\d{2}|d\d{1,2})$' then return jsonb_build_object('erro', 'dia'); end if;
+  if v_t <> '' and not (v_a.notas ? p_dia) and (select count(*) from jsonb_object_keys(v_a.notas)) >= 120 then
+    return jsonb_build_object('erro', 'limite');
+  end if;
+  update public.acompanhamentos
+     set notas = case when v_t = '' then notas - p_dia else notas || jsonb_build_object(p_dia, jsonb_build_object('texto', v_t, 'em', now())) end,
+         paciente_mudou_em = now(), paciente_viu_em = now()
+   where id = v_a.id
+   returning notas into v_n;
+  return jsonb_build_object('notas', v_n);
+end $$;
+
+create or replace function public.portal_sair(p_token text) returns jsonb
+language sql volatile security definer set search_path = '' as $$
+  delete from public.acompanhamento_sessoes where token_hash = encode(sha256(convert_to(coalesce(p_token, ''), 'UTF8')), 'hex');
+  select jsonb_build_object('ok', true)
+$$;
+
+-- a médica marca por ela (ex.: a paciente avisou por telefone); RLS: só o que é dela
+create or replace function public.acompanhamento_marcar(p_id uuid, p_chave text, p_feito boolean) returns jsonb
+language sql volatile set search_path = '' as $$
+  update public.acompanhamentos
+     set marcacoes = case when coalesce(p_feito, false)
+                          then marcacoes || jsonb_build_object(p_chave, jsonb_build_object('em', now(), 'por', 'medica'))
+                          else marcacoes - p_chave end
+   where id = p_id and p_chave ~ '^[0-9a-z|:._-]{3,90}$'
+  returning marcacoes
+$$;
+
+revoke all on function public.portal_sessao(text) from public, anon, authenticated;
+revoke all on function public.portal_payload(public.acompanhamentos) from public, anon, authenticated;
+revoke all on function public.portal_entrar(text, text) from public;
+revoke all on function public.portal_dados(text) from public;
+revoke all on function public.portal_marcar(text, text, boolean) from public;
+revoke all on function public.portal_nota(text, text, text) from public;
+revoke all on function public.portal_sair(text) from public;
+revoke all on function public.acompanhamento_marcar(uuid, text, boolean) from public, anon;
+grant execute on function public.portal_entrar(text, text) to anon, authenticated;
+grant execute on function public.portal_dados(text) to anon, authenticated;
+grant execute on function public.portal_marcar(text, text, boolean) to anon, authenticated;
+grant execute on function public.portal_nota(text, text, text) to anon, authenticated;
+grant execute on function public.portal_sair(text) to anon, authenticated;
+grant execute on function public.acompanhamento_marcar(uuid, text, boolean) to authenticated;
