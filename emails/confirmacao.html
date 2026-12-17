@@ -1,0 +1,9 @@
+<!-- Modelo de e-mail do Netlify Identity (Identity → Emails → Confirmation template: caminho /emails/confirmacao.html) -->
+<div style="font-family:Arial,sans-serif;font-size:15px;color:#2A1B21;line-height:1.5;max-width:520px">
+  <p style="font-family:Georgia,serif;font-size:22px;color:#6D1A36;margin:0 0 4px">Dra. Ana Paula Vianna</p>
+  <p style="font-size:12px;letter-spacing:.12em;color:#9A6B4F;margin:0 0 24px">GINECOLOGIA E REPRODUÇÃO</p>
+  <p>Confirme o seu e-mail para entrar no consultório online.</p>
+  <p style="margin:28px 0"><a href="{{ .SiteURL }}/#confirmation_token={{ .Token }}" style="background:#6D1A36;color:#fff;text-decoration:none;padding:14px 22px;border-radius:12px;font-weight:bold">Confirmar e-mail</a></p>
+  <p style="color:#6A555D;font-size:13px">Se o botão não abrir, copie este endereço no navegador:<br>{{ .SiteURL }}/#confirmation_token={{ .Token }}</p>
+  <p style="color:#6A555D;font-size:13px">Se você não esperava este e-mail, pode ignorá-lo.</p>
+</div>

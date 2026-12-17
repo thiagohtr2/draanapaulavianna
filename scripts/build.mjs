@@ -3,7 +3,7 @@ import { cp, mkdir, rm, readFile, access } from 'node:fs/promises';
 
 const ARQUIVOS = ['index.html', 'paciente.html', 'manifest.webmanifest', '_redirects', 'config.js', 'styles.css', 'app.js', 'data.js',
   'pdf.js', 'ciclo.js', 'portal.js', 'modelos-base.js', 'cid-demo.js', 'assets.js'];
-const PASTAS = ['assets', 'vendor'];
+const PASTAS = ['assets', 'vendor', 'emails'];   // emails/: modelos dos e-mails do Netlify Identity
 
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist');

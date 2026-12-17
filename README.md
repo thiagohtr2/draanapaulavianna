@@ -246,8 +246,14 @@ Fica numa aba só, **Financeiro**, no menu — quem não usa o site para isso n�
 - **Orientações** (folhetos com datas calculadas) e **Orçamento** também saem com a mesma identidade visual.
 
 ## Guarda do prontuário
-O prontuário deve ser guardado por no mínimo 20 anos (Lei 13.787/2018). Use **Perfil → Baixar cópia de
+O prontuário deve ser guardado por no mínimo 20 anos (Lei 13.787/2018). O Netlify Database faz backup
+diário (guardado por 30 dias) e outro a cada publicação; mesmo assim, use **Perfil → Baixar cópia de
 segurança** periodicamente e guarde o arquivo em lugar seguro.
+
+## E-mails do login em português
+Os modelos ficam em `emails/` (publicados junto com o site). No Netlify, **Identity → Emails**, aponte
+*Invitation* para `/emails/convite.html`, *Recovery* para `/emails/nova-senha.html` e *Confirmation* para
+`/emails/confirmacao.html`, com assuntos em português.
 
 ## Estrutura
 - `index.html`, `styles.css`, `app.js` — interface
