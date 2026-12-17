@@ -18,9 +18,12 @@ function lembrar(token, user) {
 const doToken = t => { try { return JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString()); } catch { return null; } };
 export const paraUsuario = d => d && d.id ? { id: d.id, email: String(d.email || '').toLowerCase(), confirmado: !!d.confirmed_at, userMetadata: d.user_metadata || {} } : null;
 
-/* req = Request, cookies = context.cookies do Netlify (get/set), buscar = fetch */
-export function criarIdentidade({ req, cookies, buscar = fetch, seguro = true }) {
-  const base = new URL('/.netlify/identity', req.url).href;
+/* req = Request, cookies = context.cookies do Netlify (get/set), buscar = fetch,
+   site = endereço principal do site (context.site.url). O Identity é um só para o site inteiro;
+   pelo endereço principal ele responde também quando a página é uma prévia protegida por senha
+   (pelo endereço da prévia, a proteção barra a chamada do servidor com 401). */
+export function criarIdentidade({ req, cookies, buscar = fetch, seguro = true, site }) {
+  const base = new URL('/.netlify/identity', site || req.url).href;
 
   async function chamar(caminho, { metodo = 'GET', corpo, form, token } = {}) {
     const headers = {};

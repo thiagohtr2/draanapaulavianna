@@ -4,7 +4,7 @@ import { criarAPI } from '../../server/api.mjs';
 import { criarIdentidade } from '../../server/identidade.mjs';
 
 export default criarAPI({
-  identidade: (req, context) => criarIdentidade({ req, cookies: context.cookies }),
+  identidade: (req, context) => criarIdentidade({ req, cookies: context.cookies, site: context.site?.url }),
   pool: getPool,
   store: () => getStore({ name: 'documentos', consistency: 'strong' })
 });
