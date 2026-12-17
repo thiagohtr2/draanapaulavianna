@@ -197,7 +197,11 @@ export function criarAPI({ identidade, pool, store: abrirStore, agora = () => ne
         await identity.trocarSenha(senha);
         return responder({ ok: true });
       }
-      if (caminho === 'importar' && req.method === 'POST') return responder(await importar({ tx, store, buscar, etapa: url.searchParams.get('etapa') }));
+      if (caminho === 'importar' && req.method === 'POST') {
+        const etapa = url.searchParams.get('etapa');
+        const { pacientesPara } = etapa ? {} : await corpoJSON(req);
+        return responder(await importar({ tx, store, buscar, etapa, pacientesPara }));
+      }
       if (caminho === 'db' && req.method === 'POST') {
         const { op, args } = await corpoJSON(req);
         const fn = Object.hasOwn(OPS, op) ? OPS[op] : null;

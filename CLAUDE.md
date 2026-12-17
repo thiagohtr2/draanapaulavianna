@@ -126,7 +126,10 @@ Mudou o banco? Crie uma migração nova em `netlify/database/migrations/` e rode
 - Identity: cadastro **só por convite**. Os e-mails do Identity voltam ao site com `#invite_token=`,
   `#recovery_token=` ou `#confirmation_token=`; o `data.js` lê o token, limpa o endereço e pede a senha.
 - Migração do Supabase (dez/2026): `POST /api/importar` (logada, banco vazio) copia contas e tabelas, e
-  `POST /api/importar?etapa=arquivos` copia os PDFs; só existe enquanto `SUPABASE_URL` e
+  `POST /api/importar?etapa=arquivos` copia os PDFs. Na migração real o corpo leva
+  `{ "pacientesPara": "<e-mail da médica>" }` (pedido do dono): as pacientes da outra conta do Supabase
+  (com clínica, consultas, documentos, envios e acompanhamentos) vão para a conta da médica, e o resto de
+  cada conta fica onde estava. Nunca grave e-mails reais no repositório (é público). A rota só existe enquanto `SUPABASE_URL` e
   `SUPABASE_SECRET_KEY` estiverem nas variáveis do Netlify. A conta importada mantém o id antigo e se liga
   ao Identity pelo e-mail no primeiro login. O projeto Supabase antigo (`juftswxsdmffxznsdoyu`, MCP em
   `.mcp.json`) fica parado como cópia por algumas semanas.

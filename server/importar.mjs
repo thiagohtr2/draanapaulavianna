@@ -6,13 +6,20 @@
    a resposta traz só contagens, nunca dados de pacientes.
      POST /api/importar              → contas e tabelas (só com o banco ainda vazio)
      POST /api/importar?etapa=arquivos → PDFs do Storage para o Netlify Blobs (pode repetir)
+   Com { pacientesPara: "<e-mail>" } no corpo, as pacientes de todas as contas (com clínicas,
+   consultas, documentos, envios, valores e acompanhamentos) passam para a conta desse e-mail.
+   O resto de cada conta (perfil, modelos, favoritos) continua na própria conta. A troca de dono
+   é feita antes de gravar: nada já gravado é alterado (consulta finalizada e documento seguem
+   imutáveis), e o PDF continua no mesmo caminho (arquivo_path).
    ===================================================================== */
 import { fail } from './ops.mjs';
 
+// tabelas que acompanham a paciente quando ela muda de conta
+const DA_PACIENTE = new Set(['clinicas', 'pacientes', 'paciente_clinicas', 'consultas', 'documentos', 'envios', 'valores', 'acompanhamentos']);
 const TABELAS = ['perfis', 'clinicas', 'pacientes', 'paciente_clinicas', 'consultas', 'favoritos', 'modelos', 'documentos',
   'envios', 'valores', 'acompanhamentos', 'acompanhamento_sessoes'];
 
-export async function importar({ tx, store, buscar, etapa }) {
+export async function importar({ tx, store, buscar, etapa, pacientesPara }) {
   const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, ''), chave = process.env.SUPABASE_SECRET_KEY || '';
   if (!base || !chave) fail(404, 'Operação indisponível.');
   // chave nova (sb_secret_...) vai só no apikey; a antiga (service_role, JWT) também no Authorization
@@ -38,6 +45,12 @@ export async function importar({ tx, store, buscar, etapa }) {
 
   // lê tudo antes de abrir a transação
   const usuarios = (await json('/auth/v1/admin/users?per_page=1000')).users || [];
+  let destino = null;
+  if (pacientesPara != null) {
+    const alvo = String(pacientesPara).trim().toLowerCase();
+    destino = usuarios.find(u => String(u.email || '').toLowerCase() === alvo);
+    if (!alvo || !destino) fail(400, 'Não há conta com esse e-mail no Supabase.');
+  }
   const dados = {};
   for (const t of TABELAS) {
     dados[t] = [];
@@ -60,10 +73,14 @@ export async function importar({ tx, store, buscar, etapa }) {
       if (ex) await c.query(`delete from app.contas where id = $1`, [ex.id]);
       await c.query(`insert into app.contas (id, email, identity_id, meta) values ($1, $2, $3, $4)`, [u.id, email, ex?.identity_id ?? null, JSON.stringify(u.user_metadata || {})]);
     }
-    const contagem = { contas: usuarios.length }, ignoradas = new Set();
+    const contagem = { contas: usuarios.length }, ignoradas = new Set(), mudaram = {};
     for (const t of TABELAS) {
       const existem = (await c.query(`select column_name from information_schema.columns where table_schema = 'public' and table_name = $1`, [t])).rows.map(r => r.column_name);
-      for (const row of dados[t]) {
+      for (let row of dados[t]) {
+        if (destino && DA_PACIENTE.has(t) && row.owner_id && row.owner_id !== destino.id) {
+          row = { ...row, owner_id: destino.id };
+          mudaram[t] = (mudaram[t] || 0) + 1;
+        }
         // só as colunas que vieram (as que faltam ficam com o padrão do banco)
         const cols = Object.keys(row).filter(k => existem.includes(k));
         Object.keys(row).filter(k => !existem.includes(k)).forEach(k => ignoradas.add(`${t}.${k}`));
@@ -74,6 +91,7 @@ export async function importar({ tx, store, buscar, etapa }) {
       contagem[t] = dados[t].length;
     }
     if (ignoradas.size) contagem.colunas_ignoradas = [...ignoradas];
+    if (destino) contagem.passaram_para_a_conta = mudaram;
     return contagem;
   });
 }
