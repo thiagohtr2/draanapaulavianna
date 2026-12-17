@@ -1,7 +1,7 @@
 """Infraestrutura dos testes de interface (Playwright).
 
 - Sobe um servidor HTTP local servindo a raiz do repositório.
-- Troca o config.js por um vazio: o app abre em MODO DEMONSTRAÇÃO (nunca toca o Supabase real).
+- Troca o config.js por um vazio: o app abre em MODO DEMONSTRAÇÃO (nunca toca o banco real).
 - Navegador: o Chromium do Playwright; defina CHROME=/caminho/do/chrome para usar outro.
 
 Instalação (uma vez):
@@ -13,7 +13,7 @@ import os, sys, threading, functools, http.server, socketserver, contextlib
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAIDA = os.path.join(RAIZ, 'testes', 'saida')
 os.makedirs(SAIDA, exist_ok=True)
-CONFIG_DEMO = "window.APP_CONFIG = { SUPABASE_URL: '', SUPABASE_KEY: '' };"
+CONFIG_DEMO = "window.APP_CONFIG = {};"
 LARGURAS = [320, 360, 390, 768, 1024, 1366, 1920]
 
 

@@ -1,0 +1,24 @@
+{
+  "name": "draanapaulavianna",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test testes/*.test.mjs",
+    "dev": "node scripts/dev.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "11.1.9",
+    "@netlify/database": "2.0.4",
+    "asn1js": "3.0.5",
+    "pdf-lib": "1.17.1",
+    "pg": "8.23.1",
+    "pkijs": "3.2.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.16"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Gera um certificado de TESTE, assina um PDF com o mesmo código da função assinar-documento
+# Gera um certificado de TESTE, assina um PDF com o mesmo código da /api/assinatura (server/pdf-assinatura.mjs)
 # e valida com o pyHanko (assinatura íntegra, DocMDP e metadados do ITI).
-# Requer: deno, openssl, python com pyhanko (pip install pyhanko pyhanko-certvalidator).
+# Requer: node (npm install feito), openssl, python com pyhanko (pip install pyhanko pyhanko-certvalidator).
+# O npm test já valida a assinatura e a cadeia; este script acrescenta a validação independente do pyHanko.
 set -euo pipefail
 cd "$(dirname "$0")"; D=$(mktemp -d)
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$D/ca.key" -out "$D/ca.pem" -days 30 -subj "/C=BR/O=Teste/CN=AC Teste" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
@@ -9,7 +10,7 @@ openssl req -newkey rsa:2048 -nodes -keyout "$D/leaf.key" -out "$D/leaf.csr" -su
 printf "basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,nonRepudiation\n" > "$D/ext.cnf"
 openssl x509 -req -in "$D/leaf.csr" -CA "$D/ca.pem" -CAkey "$D/ca.key" -CAcreateserial -out "$D/leaf.pem" -days 30 -extfile "$D/ext.cnf" 2>/dev/null
 openssl pkcs8 -topk8 -nocrypt -in "$D/leaf.key" -out "$D/leaf.pk8"
-deno run -A teste.ts "$D" ${1:-}
+node teste.mjs "$D" ${1:-}
 python3 - "$D" <<'PY'
 import sys
 from pyhanko.pdf_utils.reader import PdfFileReader

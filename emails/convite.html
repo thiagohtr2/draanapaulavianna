@@ -1,0 +1,9 @@
+<!-- Modelo de e-mail do Netlify Identity (Identity → Emails → Invitation template: caminho /emails/convite.html) -->
+<div style="font-family:Arial,sans-serif;font-size:15px;color:#2A1B21;line-height:1.5;max-width:520px">
+  <p style="font-family:Georgia,serif;font-size:22px;color:#6D1A36;margin:0 0 4px">Dra. Ana Paula Vianna</p>
+  <p style="font-size:12px;letter-spacing:.12em;color:#9A6B4F;margin:0 0 24px">GINECOLOGIA E REPRODUÇÃO</p>
+  <p>Você foi convidada para o consultório online. Abra o link abaixo e crie a sua senha.</p>
+  <p style="margin:28px 0"><a href="{{ .SiteURL }}/#invite_token={{ .Token }}" style="background:#6D1A36;color:#fff;text-decoration:none;padding:14px 22px;border-radius:12px;font-weight:bold">Criar minha senha</a></p>
+  <p style="color:#6A555D;font-size:13px">Se o botão não abrir, copie este endereço no navegador:<br>{{ .SiteURL }}/#invite_token={{ .Token }}</p>
+  <p style="color:#6A555D;font-size:13px">Se você não esperava este e-mail, pode ignorá-lo.</p>
+</div>
