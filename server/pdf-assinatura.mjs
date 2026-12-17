@@ -1,4 +1,4 @@
-// Portado de supabase/functions/_shared/pdf-assinatura.ts (mesma lógica, agora no Node das funções do Netlify).
+// Portado do antigo _shared/pdf-assinatura.ts das funções do Supabase (mesma lógica, agora no Node das funções do Netlify).
 // Assinatura digital de PDF (padrão aceito pelo VALIDAR/ITI):
 //  - metadados OID de documento de saúde gravados ANTES de assinar
 //    (2.16.76.1.12.1.x = tipo do documento; 2.16.76.1.4.2.2.1 = CRM; 2.16.76.1.4.2.2.2 = UF; .3 = especialidade)

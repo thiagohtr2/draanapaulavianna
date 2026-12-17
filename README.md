@@ -265,11 +265,11 @@ Os modelos ficam em `emails/` (publicados junto com o site). No Netlify, **Ident
 - `modelos-base.js` — modelos básicos de atestado
 - `assets.js` — fontes e logomarca embutidas para o PDF (gerado a partir de `assets/`)
 - `server/` — código do servidor: `api.mjs` (rotas), `ops.mjs` (operações de dados), `identidade.mjs` (login),
-  `assinatura.mjs` + `pdf-assinatura.mjs` (ICP-Brasil), `receita.mjs` (QR Code), `importar.mjs` (cópia única do Supabase)
+  `assinatura.mjs` + `pdf-assinatura.mjs` (ICP-Brasil), `receita.mjs` (QR Code)
 - `netlify/functions/` — `api.mjs` (`/api/*`) e `receita.mjs` (`/receita/*`)
 - `netlify/database/migrations/` — banco (tabelas, gatilhos do prontuário, funções da página da paciente, CID-10)
 - `scripts/build.mjs` — copia o site para `dist/`; `scripts/dev.mjs` — servidor local de teste
-- `supabase/` — banco antigo (Supabase), mantido como referência até o fim da migração
+- `dados/cid10.tsv` — CID-10 do DATASUS, de onde `scripts/gerar-cid10.mjs` gerou a migração da tabela `cid10`
 - `vendor/qrcode.js` — gerador de QR Code (MIT, Kazuhiko Arase)
 - `vendor/pdf-lib.min.js` — junta PDFs no navegador (MIT, Andrew Dillon), carregado só quando usado
 

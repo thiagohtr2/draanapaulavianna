@@ -1,5 +1,5 @@
 // Endereço do QR Code dos documentos assinados (padrão do VALIDAR/ITI, Guia do Desenvolvedor, cap. IV).
-// Portado de supabase/functions/receita. Público: a proteção é o código impresso no documento.
+// Portado da antiga função receita do Supabase. Público: a proteção é o código impresso no documento.
 //   GET /receita/<id>?_format=application/validador-iti+json&_secretCode=<código>
 //     → { version: "1.0.0", prescription: { signatureFiles: [{ url }] } }  (401 código errado, 404 não existe)
 //   GET /receita/<id>            → página para a farmácia/paciente digitar o código e baixar o PDF.

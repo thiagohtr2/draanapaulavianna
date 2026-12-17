@@ -7,11 +7,9 @@
      email         enviar documentos à paciente (Resend)
      assinatura    assinatura digital (server/assinatura.mjs)
      portal/<fn>   página da paciente (sem login; link + PIN, funções portal_* do banco)
-     importar      cópia única dos dados do Supabase (server/importar.mjs)
    ===================================================================== */
 import { OPS, PORTAL, HttpError, fail, uuid, sha256hex, caminhoPDF } from './ops.mjs';
 import { assinatura } from './assinatura.mjs';
-import { importar } from './importar.mjs';
 
 const JSON_MAX = 5 * 1024 * 1024;   // as funções do Netlify aceitam até 6 MB por requisição
 const PDF_MAX = 5.5 * 1024 * 1024;
@@ -196,11 +194,6 @@ export function criarAPI({ identidade, pool, store: abrirStore, agora = () => ne
         if (senha.length < 8) fail(400, 'A senha precisa ter pelo menos 8 caracteres.');
         await identity.trocarSenha(senha);
         return responder({ ok: true });
-      }
-      if (caminho === 'importar' && req.method === 'POST') {
-        const etapa = url.searchParams.get('etapa');
-        const { pacientesPara } = etapa ? {} : await corpoJSON(req);
-        return responder(await importar({ tx, store, buscar, etapa, pacientesPara }));
       }
       if (caminho === 'db' && req.method === 'POST') {
         const { op, args } = await corpoJSON(req);
