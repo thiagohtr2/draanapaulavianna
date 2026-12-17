@@ -1,5 +1,5 @@
 // Assinatura digital (ICP-Brasil, certificado em nuvem) de receita, atestado e solicitação de exames.
-// Portado de supabase/functions/assinar-documento: mesma lógica, agora dentro da função /api do Netlify.
+// Portado da antiga função assinar-documento do Supabase: mesma lógica, agora dentro da função /api do Netlify.
 // A chave privada nunca sai da certificadora: o servidor envia só o hash.
 //
 // Ações (POST /api/assinatura, JSON { acao, ... }):

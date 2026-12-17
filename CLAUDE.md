@@ -20,7 +20,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
 - Servidor (`server/`): `api.mjs` (rotas; só aceita POST da própria origem), `ops.mjs` (operações de dados
   com lista de colunas graváveis por tabela; **toda consulta filtra `owner_id = app.uid()`**),
   `identidade.mjs` (Identity pela API GoTrue, cookies HttpOnly `nf_jwt`/`nf_refresh`), `assinatura.mjs`,
-  `pdf-assinatura.mjs`, `receita.mjs`, `importar.mjs`. Pontos de entrada em `netlify/functions/`.
+  `pdf-assinatura.mjs`, `receita.mjs`. Pontos de entrada em `netlify/functions/`.
 - Banco: `netlify/database/migrations/*.sql`, aplicadas em ordem a cada publicação. **Nunca edite uma
   migração já publicada** — mudança nova = arquivo novo (`AAAAMMDDNNNN_assunto.sql`). Sem RLS: a conta da
   requisição vai em `app.user_id` (`app.uid()`), e o gatilho `tg_mesmo_dono` impede citar paciente,
@@ -42,7 +42,7 @@ Usuários: a médica (no consultório, muitas vezes pelo celular). Responder e e
   Números em Cormorant parecem letras (“o8hoo”): horários e datas numéricas vão em Jost.
 - `modelos-base.js` → modelos sugeridos (receitas, exames, atestados, textos, folhetos, orçamentos).
 - `vendor/` → jsPDF, qrcode, pdf-lib (este só é carregado ao juntar PDFs).
-- `supabase/` → banco e funções antigos (Supabase), só como referência até o Supabase ser desligado.
+- `dados/cid10.tsv` → CID-10 do DATASUS (fonte da migração `202612170002_cid10.sql`, via `scripts/gerar-cid10.mjs`).
 
 ## Regras do domínio (não quebrar)
 - Prontuário: consulta **finalizada é imutável** (trigger no banco); correções só por adendo. Plano/serviço/
@@ -125,22 +125,15 @@ Mudou o banco? Crie uma migração nova em `netlify/database/migrations/` e rode
   A conexão do banco (`NETLIFY_DB_URL`) o próprio Netlify cria.
 - Identity: cadastro **só por convite**. Os e-mails do Identity voltam ao site com `#invite_token=`,
   `#recovery_token=` ou `#confirmation_token=`; o `data.js` lê o token, limpa o endereço e pede a senha.
-- Migração do Supabase (dez/2026): `POST /api/importar` (logada, banco vazio) copia contas e tabelas, e
-  `POST /api/importar?etapa=arquivos` copia os PDFs. Na migração real o corpo leva
-  `{ "pacientesPara": "<e-mail da médica>" }` (pedido do dono): as pacientes da outra conta do Supabase
-  (com clínica, consultas, documentos, envios e acompanhamentos) vão para a conta da médica, e o resto de
-  cada conta fica onde estava. Nunca grave e-mails reais no repositório (é público). A rota só existe enquanto `SUPABASE_URL` e
-  `SUPABASE_SECRET_KEY` estiverem nas variáveis do Netlify. A conta importada mantém o id antigo e se liga
-  ao Identity pelo e-mail no primeiro login. O projeto Supabase antigo (`juftswxsdmffxznsdoyu`, MCP em
-  `.mcp.json`) fica parado como cópia por algumas semanas.
+- Até 17/12/2026 o app usava o Supabase. Os dados e PDFs foram copiados para o Netlify (as pacientes das duas
+  contas antigas ficaram na conta da médica), conferidos número a número, e o projeto Supabase foi apagado.
+  Não existe mais caminho de volta nem rota de importação. Nunca grave e-mails reais no repositório (é público).
 
 ## Pendências conhecidas
 - Livreto do ciclo: a médica precisa preencher em Modelos → Livreto do ciclo os telefones, o WhatsApp e o
   e-mail da equipe, e revisar os textos clínicos sugeridos (tabela de suspensão antes da sedação, jejum).
 - Emissão de nota fiscal da PJ (adiada).
 - Credenciais do VIDaaS (Valid) e da Resend.
-- Depois da migração: apagar `SUPABASE_URL`/`SUPABASE_SECRET_KEY` do Netlify, remover `server/importar.mjs`
-  e a pasta `supabase/`, e desligar o projeto Supabase.
 
 ## Git
 Commits em português, descrevendo o que mudou para a médica. Não commitar segredos.

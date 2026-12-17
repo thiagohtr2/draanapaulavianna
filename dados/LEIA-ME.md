@@ -7,4 +7,5 @@ a partir dos arquivos oficiais do DATASUS (`CID-10-CAPITULOS.CSV`, `CID-10-CATEG
 Colunas: código (ex.: N76.0), descrição, nível (categoria/subcategoria), capítulo, restrição de sexo
 e um campo de busca sem acentos.
 
-Para (re)carregar no Supabase, rode `supabase/cid10_importar.sql` no SQL Editor.
+A tabela `cid10` do banco vem da migração `netlify/database/migrations/202612170002_cid10.sql`, gerada a partir
+deste arquivo por `node scripts/gerar-cid10.mjs`. Migração já aplicada não se edita: uma CID nova vira migração nova.
