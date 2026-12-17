@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@netlify/blobs": "11.1.9",
-    "@netlify/identity": "2.0.1",
+    "@netlify/database": "2.0.4",
     "asn1js": "3.0.5",
     "pdf-lib": "1.17.1",
     "pg": "8.23.1",
