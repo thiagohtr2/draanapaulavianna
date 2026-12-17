@@ -1,5 +1,5 @@
 /* =====================================================================
-   Camada de dados: Supabase (produção) ou navegador (demonstração).
+   Camada de dados: servidor (/api no Netlify, produção) ou navegador (demonstração).
    As duas implementações expõem a mesma interface: window.DB
    ===================================================================== */
 (function () {
@@ -8,241 +8,192 @@
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const agora = () => new Date().toISOString();
 
-  /* ---------------- Supabase ---------------- */
-  function supabaseDB() {
-    const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
-    const ok = ({ data, error }) => { if (error) throw traduzErro(error); return data; };
-    let uid = null;
+  /* ---------------- Servidor (funções /api do Netlify) ---------------- */
+  function apiDB() {
+    const BASE = '/api';
+    let aoMudar = () => {};
+    // links dos e-mails do login (Netlify Identity): #confirmation_token=…, #recovery_token=…, #invite_token=…
+    let pendente = (() => {
+      const m = location.hash.match(/(confirmation|recovery|invite)_token=([^&]+)/);
+      if (!m) return null;
+      history.replaceState(null, '', location.pathname + location.search);
+      return { tipo: m[1], token: decodeURIComponent(m[2]) };
+    })();
+    let avisou = false;
+
+    async function chamar(caminho, corpo, { semSessao = false } = {}) {
+      let r;
+      try {
+        r = await fetch(BASE + caminho, corpo === undefined ? { credentials: 'same-origin' }
+          : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+      } catch (e) { throw new Error('Sem conexão com o servidor. Verifique a internet e tente de novo.'); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (r.status === 401 && !semSessao) setTimeout(() => aoMudar('SIGNED_OUT', null), 0);
+        const e = new Error(j.message || j.erro || 'O serviço está indisponível. Tente novamente em alguns instantes.');
+        e.status = r.status;
+        if (j.precisaAutorizar) e.precisaAutorizar = true;
+        throw e;
+      }
+      return j;
+    }
+    const db = (op, args) => chamar('/db', { op, args }).then(r => r.data);
+    const livre = { semSessao: true };
 
     const auth = {
-      async session() { const { data } = await sb.auth.getSession(); uid = data.session?.user?.id || null; return data.session?.user || null; },
-      async signIn(email, senha) { ok(await sb.auth.signInWithPassword({ email, password: senha })); return auth.session(); },
-      async signUp(email, senha, meta) {
-        const r = ok(await sb.auth.signUp({ email, password: senha, options: { data: meta, emailRedirectTo: location.origin + location.pathname } }));
-        return { confirmar: !r.session };
+      async session() {
+        let user = null;
+        try {
+          if (pendente && pendente.tipo === 'confirmation') {
+            const t = pendente.token; pendente = null;
+            user = (await chamar('/auth/confirmar', { token: t }, livre)).user;
+          }
+          if (!user) user = (await chamar('/auth/sessao', undefined, livre)).user;
+        } catch (e) { console.warn('sessão', e); }
+        // link de nova senha ou de convite: pede a senha assim que a tela abrir
+        if (pendente && !avisou) { avisou = true; setTimeout(() => aoMudar('PASSWORD_RECOVERY', user), 0); }
+        return user || null;
       },
-      async signOut() { await sb.auth.signOut(); uid = null; },
-      async reset(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); },
-      async novaSenha(senha) { ok(await sb.auth.updateUser({ password: senha })); },
-      onChange(cb) { sb.auth.onAuthStateChange((ev, s) => { uid = s?.user?.id || null; cb(ev, s?.user || null); }); }
-    };
-
-    const perfil = {
-      async get() { return ok(await sb.from('perfis').select('*').eq('id', uid).maybeSingle()) || { id: uid }; },
-      async save(p) { const { id, criado_em, atualizado_em, ...rest } = p; return ok(await sb.from('perfis').upsert({ id: uid, ...rest }).select().single()); }
-    };
-
-    const clinicas = {
-      async list() { return ok(await sb.from('clinicas').select('*').order('nome')); },
-      async save(c) {
-        const { id, owner_id, criado_em, atualizado_em, ...rest } = c;
-        if (id) return ok(await sb.from('clinicas').update(rest).eq('id', id).select().single());
-        return ok(await sb.from('clinicas').insert(rest).select().single());
+      async signIn(email, senha) { return (await chamar('/auth/entrar', { email, senha }, livre)).user; },
+      async signUp(email, senha, meta) { const r = await chamar('/auth/cadastro', { email, senha, meta }, livre); return { confirmar: !!r.confirmar }; },
+      async signOut() { await chamar('/auth/sair', {}, livre).catch(() => {}); },
+      async reset(email) { await chamar('/auth/recuperar', { email }, livre); },
+      async novaSenha(senha) {
+        if (pendente) {
+          await chamar(pendente.tipo === 'invite' ? '/auth/convite' : '/auth/nova-senha', { token: pendente.token, senha }, livre);
+          pendente = null;
+          setTimeout(() => location.reload(), 900); // já entra com a senha nova
+          return;
+        }
+        await chamar('/auth/senha', { senha });
       },
-      async remove(id) { ok(await sb.from('clinicas').delete().eq('id', id)); }
+      onChange(cb) { aoMudar = cb; }
     };
 
+    const perfil = { get: () => db('perfil.get'), save: p => db('perfil.save', { perfil: p }) };
+    const crud = (nome, chave) => ({
+      list: () => db(`${nome}.list`),
+      save: o => db(`${nome}.save`, { [chave]: o }),
+      async remove(id) { await db(`${nome}.remove`, { id }); }
+    });
+    const clinicas = crud('clinicas', 'clinica');
+
+    const comClinicas = p => p && ({ ...p, clinicas: (p.paciente_clinicas || []).map(x => x.clinica_id) });
     const pacientes = {
       async list() {
-        const ps = ok(await sb.from('pacientes').select('*, paciente_clinicas(clinica_id)').order('nome'));
-        const cs = ok(await sb.from('consultas').select('id, paciente_id, data, tipo, area, status').order('data', { ascending: false }).limit(10000));
+        const { pacientes: ps, consultas: cs } = await db('pacientes.list');
         const por = {}; cs.forEach(c => { (por[c.paciente_id] = por[c.paciente_id] || []).push(c); });
-        return ps.map(p => ({ ...p, clinicas: (p.paciente_clinicas || []).map(x => x.clinica_id), consultas: por[p.id] || [], ultima: (por[p.id] || [])[0] ? por[p.id][0].data : null }));
+        return ps.map(p => ({ ...comClinicas(p), consultas: por[p.id] || [], ultima: (por[p.id] || [])[0] ? por[p.id][0].data : null }));
       },
-      async get(id) {
-        const p = ok(await sb.from('pacientes').select('*, paciente_clinicas(clinica_id)').eq('id', id).maybeSingle());
-        if (!p) return null;
-        return { ...p, clinicas: (p.paciente_clinicas || []).map(x => x.clinica_id) };
-      },
+      async get(id) { return comClinicas(await db('pacientes.get', { id })); },
       async save(p, clinicaIds) {
-        const { id, owner_id, criado_em, atualizado_em, clinicas: _c, paciente_clinicas, ultima, consultas: _cs, hist: _h, areaUltima: _a, ...rest } = p;
-        if (rest.data_nascimento === '') rest.data_nascimento = null;
-        const salvo = id ? ok(await sb.from('pacientes').update(rest).eq('id', id).select().single())
-                         : ok(await sb.from('pacientes').insert(rest).select().single());
-        if (clinicaIds) {
-          const atuais = ok(await sb.from('paciente_clinicas').select('clinica_id').eq('paciente_id', salvo.id)).map(x => x.clinica_id);
-          const add = clinicaIds.filter(c => !atuais.includes(c)), del = atuais.filter(c => !clinicaIds.includes(c));
-          if (add.length) ok(await sb.from('paciente_clinicas').insert(add.map(c => ({ paciente_id: salvo.id, clinica_id: c }))));
-          if (del.length) ok(await sb.from('paciente_clinicas').delete().eq('paciente_id', salvo.id).in('clinica_id', del));
-        }
-        return pacientes.get(salvo.id);
+        const { clinicas: _c, paciente_clinicas: _pc, ultima: _u, consultas: _cs, hist: _h, areaUltima: _a, ...rest } = p;
+        return comClinicas(await db('pacientes.save', { paciente: rest, clinicaIds: clinicaIds || null }));
       },
-      async vincular(pacienteId, clinicaId) {
-        const { error } = await sb.from('paciente_clinicas').upsert({ paciente_id: pacienteId, clinica_id: clinicaId }, { onConflict: 'paciente_id,clinica_id', ignoreDuplicates: true });
-        if (error) throw traduzErro(error);
-      }
+      async vincular(pacienteId, clinicaId) { await db('pacientes.vincular', { pacienteId, clinicaId }); }
     };
 
     const consultas = {
-      async list({ pacienteId, limite, desde } = {}) {
-        let q = sb.from('consultas').select('*').order('data', { ascending: false });
-        if (pacienteId) q = q.eq('paciente_id', pacienteId);
-        if (desde) q = q.gte('data', desde);
-        if (limite) q = q.limit(limite);
-        return ok(await q);
-      },
-      async get(id) { return ok(await sb.from('consultas').select('*').eq('id', id).maybeSingle()); },
-      async save(c) {
-        const { id, owner_id, criado_em, atualizado_em, finalizada_em, ...rest } = c;
-        if (id) return ok(await sb.from('consultas').update(rest).eq('id', id).select().single());
-        return ok(await sb.from('consultas').insert(rest).select().single());
-      },
-      async finalizar(id) { return ok(await sb.from('consultas').update({ status: 'finalizada' }).eq('id', id).select().single()); },
+      list: (o = {}) => db('consultas.list', o),
+      get: id => db('consultas.get', { id }),
+      save: c => db('consultas.save', { consulta: c }),
+      finalizar: id => db('consultas.finalizar', { id }),
       // plano, serviço e valor podem ser corrigidos mesmo depois de finalizada (não fazem parte do prontuário)
-      async faturamento(id, { plano, servico, valor }) { return ok(await sb.from('consultas').update({ plano, servico, valor }).eq('id', id).select().single()); },
-      async adendo(id, texto) {
-        const c = await consultas.get(id);
-        const adendos = [...(c.adendos || []), { em: agora(), texto }];
-        return ok(await sb.from('consultas').update({ adendos }).eq('id', id).select().single());
-      },
-      async remove(id) { ok(await sb.from('consultas').delete().eq('id', id)); }
+      faturamento: (id, { plano, servico, valor }) => db('consultas.faturamento', { id, plano, servico, valor }),
+      adendo: (id, texto) => db('consultas.adendo', { id, texto }),
+      async remove(id) { await db('consultas.remove', { id }); }
     };
 
-    const favoritos = {
-      async list() { return ok(await sb.from('favoritos').select('*').order('nome')); },
-      async save(f) { const { id, owner_id, criado_em, ...rest } = f; return id ? ok(await sb.from('favoritos').update(rest).eq('id', id).select().single()) : ok(await sb.from('favoritos').insert(rest).select().single()); },
-      async remove(id) { ok(await sb.from('favoritos').delete().eq('id', id)); }
-    };
-
-    const valores = {
-      async list() { return ok(await sb.from('valores').select('*').order('servico')); },
-      async save(v) { const { id, owner_id, criado_em, atualizado_em, ...rest } = v; return id ? ok(await sb.from('valores').update(rest).eq('id', id).select().single()) : ok(await sb.from('valores').insert(rest).select().single()); },
-      async remove(id) { ok(await sb.from('valores').delete().eq('id', id)); }
-    };
+    const favoritos = crud('favoritos', 'favorito');
+    const valores = crud('valores', 'valor');
+    const modelos = { ...crud('modelos', 'modelo'), saveMany: lista => db('modelos.saveMany', { lista }) };
 
     const documentos = {
-      async list({ pacienteId, consultaId } = {}) {
-        let q = sb.from('documentos').select('id, paciente_id, consulta_id, clinica_id, tipo, titulo, nome_arquivo, emitido_em, resumo, arquivo_path, paginas, anulado_em, motivo_anulacao, assinatura:dados->assinatura').order('emitido_em', { ascending: false });
-        if (pacienteId) q = q.eq('paciente_id', pacienteId);
-        if (consultaId) q = q.eq('consulta_id', consultaId);
-        return ok(await q);
-      },
-      async get(id) { return ok(await sb.from('documentos').select('*').eq('id', id).maybeSingle()); },
+      list: (o = {}) => db('documentos.list', o),
+      get: id => db('documentos.get', { id }),
       async salvar(doc, blob) {
         const id = doc.id || uuid();
-        let arquivo_path = null;
+        let comArquivo = false;
         if (blob) {
-          const caminho = `${uid}/${doc.paciente_id}/${id}.pdf`;
-          const { error } = await sb.storage.from('documentos').upload(caminho, blob, { contentType: 'application/pdf', upsert: false });
-          if (!error) arquivo_path = caminho;
-          else if (doc.dados && doc.dados.assinatura) throw traduzErro(new Error('Não foi possível guardar o PDF assinado. Verifique a internet e tente de novo.'));
-          else console.warn('PDF não enviado ao armazenamento; será regerado a partir dos dados.', error);
+          try {
+            const r = await fetch(`${BASE}/pdf?doc=${encodeURIComponent(id)}&paciente=${encodeURIComponent(doc.paciente_id)}`,
+              { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/pdf' }, body: blob });
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || `HTTP ${r.status}`);
+            comArquivo = true;
+          } catch (e) {
+            if (doc.dados && doc.dados.assinatura) throw new Error('Não foi possível guardar o PDF assinado. Verifique a internet e tente de novo.');
+            console.warn('PDF não enviado ao armazenamento; será regerado a partir dos dados.', e);
+          }
         }
-        return ok(await sb.from('documentos').insert({ ...doc, id, arquivo_path }).select().single());
+        return db('documentos.inserir', { documento: { ...doc, id }, comArquivo });
       },
       async pdf(doc) {
         if (!doc.arquivo_path) return null;
-        const { data, error } = await sb.storage.from('documentos').download(doc.arquivo_path);
-        return error ? null : data;
+        try { const r = await fetch(`${BASE}/pdf/${encodeURIComponent(doc.id)}`, { credentials: 'same-origin' }); return r.ok ? await r.blob() : null; } catch (e) { return null; }
       },
-      async anular(id, motivo) { return ok(await sb.from('documentos').update({ anulado_em: agora(), motivo_anulacao: motivo || '' }).eq('id', id).select().single()); },
-      async linkTemporario(doc, dias = 7) {
-        const path = doc.arquivo_path || (await documentos.get(doc.id) || {}).arquivo_path;
-        if (!path) return '';
-        const { data, error } = await sb.storage.from('documentos').createSignedUrl(path, dias * 86400, { download: doc.nome_arquivo });
-        return error ? '' : data.signedUrl;
-      }
+      anular: (id, motivo) => db('documentos.anular', { id, motivo: motivo || '' }),
+      linkTemporario: (doc, dias = 7) => db('documentos.link', { id: doc.id, dias }).catch(() => '')
     };
 
     const envios = {
-      async email({ documentos: ids, para, assunto, mensagem, pacienteId }) {
-        const { data, error } = await sb.functions.invoke('enviar-documentos', { body: { documentos: ids, para, assunto, mensagem, paciente_id: pacienteId } });
-        if (error) {
-          let msg = error.message;
-          try { const j = await error.context.json(); if (j && j.erro) msg = j.erro; } catch (e) { /* sem corpo */ }
-          throw traduzErro(new Error(/Failed to send|not found|404/i.test(msg) ? 'O envio por e-mail ainda não foi configurado no servidor.' : msg));
-        }
-        return data;
-      },
-      async registrar(e) { ok(await sb.from('envios').insert(e)); }
+      email: ({ documentos: ids, para, assunto, mensagem, pacienteId }) => chamar('/email', { documentos: ids, para, assunto, mensagem, paciente_id: pacienteId }),
+      async registrar(e) { await db('envios.registrar', { envio: e }); }
     };
 
-    /* Assinatura digital (certificado ICP-Brasil em nuvem) — função assinar-documento */
+    /* Assinatura digital (certificado ICP-Brasil em nuvem) */
     const b64de = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
     const b64para = t => { const s = atob(t); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
-    async function chamarAssinatura(body) {
-      const { data, error } = await sb.functions.invoke('assinar-documento', { body });
-      if (error) {
-        let msg = error.message, j = null;
-        try { j = await error.context.json(); if (j && j.erro) msg = j.erro; } catch (e) { /* sem corpo */ }
-        const er = new Error(/Failed to send|Failed to fetch|not found|404/i.test(msg) && !(j && j.erro) ? 'A assinatura digital ainda não foi ativada no servidor (função assinar-documento).' : msg);
-        if (j && j.precisaAutorizar) er.precisaAutorizar = true;
-        throw er;
-      }
-      return data;
-    }
+    const chamarAssinatura = corpo => chamar('/assinatura', corpo);
     const assinatura = {
       status: () => chamarAssinatura({ acao: 'status' }),
       autorizar: (provedor, cpf, duracao) => chamarAssinatura({ acao: 'autorizar', provedor, cpf, duracao }),
       verificar: id => chamarAssinatura({ acao: 'verificar', id }),
       encerrar: () => chamarAssinatura({ acao: 'encerrar' }),
       async assinar(bytes, tipo) { const r = await chamarAssinatura({ acao: 'assinar', tipo, pdf: b64de(bytes) }); return { ...r, pdf: b64para(r.pdf) }; },
-      urlValidacao: id => `${String(cfg.SUPABASE_URL).replace(/\/$/, '')}/functions/v1/receita/${id}`
+      urlValidacao: id => `${location.origin}/receita/${id}`
     };
 
-    const cid = {
-      async buscar(termo) {
-        const t = normTxt(termo).trim(); if (t.length < 2) return [];
-        const codigo = /^[a-z]\d/.test(t);
-        let q = sb.from('cid10').select('codigo, descricao').order('codigo').limit(25);
-        q = codigo ? q.ilike('busca', t.replace('.', '') + '%') : q.ilike('busca', '%' + t.split(/\s+/).join('%') + '%');
-        return ok(await q);
-      }
-    };
-
-    const modelos = {
-      async list() { return ok(await sb.from('modelos').select('*').order('nome')); },
-      async save(m) { const { id, owner_id, criado_em, atualizado_em, ...rest } = m; return id ? ok(await sb.from('modelos').update(rest).eq('id', id).select().single()) : ok(await sb.from('modelos').insert(rest).select().single()); },
-      async saveMany(lista) { return ok(await sb.from('modelos').insert(lista).select()); },
-      async remove(id) { ok(await sb.from('modelos').delete().eq('id', id)); }
-    };
+    const cid = { buscar: termo => (normTxt(termo).trim().length < 2 ? Promise.resolve([]) : db('cid.buscar', { termo })) };
 
     /* Acompanhamento online (tela da médica): um por paciente, com link curto (iniciais) */
-    const CAMPOS_ACOMP = 'id, paciente_id, consulta_id, slug, ativo, plano, info, recado, marcacoes, notas, paciente_viu_em, paciente_mudou_em, criado_em, atualizado_em';
     const acompanhamentos = {
-      async list() { return ok(await sb.from('acompanhamentos').select(CAMPOS_ACOMP).order('atualizado_em', { ascending: false })); },
-      async daPaciente(pacienteId) { return ok(await sb.from('acompanhamentos').select(CAMPOS_ACOMP).eq('paciente_id', pacienteId).maybeSingle()); },
+      list: () => db('acompanhamentos.list'),
+      daPaciente: pacienteId => db('acompanhamentos.daPaciente', { pacienteId }),
       async criar(a, base) {
         base = baseSlug(base);
-        const usados = ok(await sb.from('acompanhamentos').select('slug').like('slug', base + '%')).map(x => x.slug);
+        const usados = await db('acompanhamentos.slugs', { base });
         for (let i = 0; i < 12; i++) {
           const slug = proximoSlug(base, usados);
-          const { data, error } = await sb.from('acompanhamentos').insert({ ...camposAcomp(a), paciente_id: a.paciente_id, slug }).select(CAMPOS_ACOMP).single();
-          if (!error) return data;
-          if (error.code !== '23505') throw traduzErro(error);
-          if (/paciente_id/.test(`${error.message} ${error.details || ''}`)) return acompanhamentos.daPaciente(a.paciente_id); // já criado em outra aba
+          const r = await db('acompanhamentos.inserir', { acompanhamento: { ...camposAcomp(a), paciente_id: a.paciente_id, slug } });
+          if (!r.conflito) return r;
+          if (r.conflito === 'paciente') return acompanhamentos.daPaciente(a.paciente_id); // já criado em outra aba
           usados.push(slug); // o link já é de outra paciente: tenta o próximo número
         }
         throw new Error('Não foi possível criar o link da paciente. Tente de novo.');
       },
-      async salvar(id, campos) { conferirSlug(campos); return ok(await sb.from('acompanhamentos').update(camposAcomp(campos)).eq('id', id).select(CAMPOS_ACOMP).single()); },
+      salvar(id, campos) { conferirSlug(campos); return db('acompanhamentos.salvar', { id, campos: camposAcomp(campos) }); },
       // uma dose por vez (a paciente pode estar marcando outra ao mesmo tempo)
-      async marcar(id, chave, feito) { return ok(await sb.rpc('acompanhamento_marcar', { p_id: id, p_chave: chave, p_feito: !!feito })) || {}; }
+      async marcar(id, chave, feito) { return (await db('acompanhamentos.marcar', { id, chave, feito: !!feito })) || {}; }
     };
 
     /* Página da paciente: sem login, só pelas funções portal_* (link + 6 primeiros números do CPF) */
-    const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw traduzErro(error); return data || {}; };
+    const p = (fn, corpo) => chamar('/portal/' + fn, corpo, livre).then(r => r || {});
     const portal = {
-      entrar: (slug, pin) => rpc('portal_entrar', { p_slug: slug, p_pin: pin }),
-      dados: token => rpc('portal_dados', { p_token: token }),
-      marcar: (token, chave, feito) => rpc('portal_marcar', { p_token: token, p_chave: chave, p_feito: !!feito }),
-      nota: (token, dia, texto) => rpc('portal_nota', { p_token: token, p_dia: dia, p_texto: texto }),
-      sair: token => rpc('portal_sair', { p_token: token })
+      entrar: (slug, pin) => p('entrar', { slug, pin }),
+      dados: token => p('dados', { token }),
+      marcar: (token, chave, feito) => p('marcar', { token, chave, feito: !!feito }),
+      nota: (token, dia, texto) => p('nota', { token, dia, texto }),
+      sair: token => p('sair', { token })
     };
 
-    async function exportar() {
-      const [p, cl, pa, pc, co, fa, mo, dc, va, ac] = await Promise.all(['perfis', 'clinicas', 'pacientes', 'paciente_clinicas', 'consultas', 'favoritos', 'modelos', 'documentos', 'valores', 'acompanhamentos'].map(t => sb.from(t).select('*').then(ok)));
-      return { exportado_em: agora(), perfis: p, clinicas: cl, pacientes: pa, paciente_clinicas: pc, consultas: co, favoritos: fa, modelos: mo, documentos: dc, valores: va, acompanhamentos: ac };
-    }
-
-    return { modo: 'supabase', auth, perfil, clinicas, pacientes, consultas, favoritos, valores, modelos, documentos, cid, envios, assinatura, acompanhamentos, portal, exportar };
+    return { modo: 'servidor', auth, perfil, clinicas, pacientes, consultas, favoritos, valores, modelos, documentos, cid, envios, assinatura, acompanhamentos, portal, exportar: () => db('exportar') };
   }
 
   const normTxt = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
   // link da paciente: primeiro nome (ou o nome composto) + iniciais dos outros nomes, sem hífen
   // (anapmv, anapaulamv) e, se já houver outro igual, um número (anapmv2…). A médica pode escolher outro.
-  const SLUGS_RESERVADOS = ['assets', 'vendor', 'supabase', 'testes', 'index', 'paciente'];
+  const SLUGS_RESERVADOS = ['assets', 'vendor', 'supabase', 'testes', 'index', 'paciente', 'api', 'receita', 'netlify'];
   const normSlug = s => normTxt(s).replace(/[^a-z0-9]+/g, '').replace(/^[^a-z]+/, '').slice(0, 40);
   const slugValido = s => typeof s === 'string' && /^[a-z][a-z0-9]{1,39}$/.test(s);
   const baseSlug = b => { const x = normSlug(b); return x.length >= 2 ? x.slice(0, 36) : 'ciclo'; };
@@ -257,24 +208,6 @@
   }
   // o que a médica grava (as marcações e anotações da paciente só mudam uma a uma)
   const camposAcomp = c => Object.fromEntries(['plano', 'info', 'recado', 'ativo', 'consulta_id', 'slug'].filter(k => c[k] !== undefined).map(k => [k, c[k]]));
-
-  function traduzErro(e) {
-    const m = (e && (e.message || e.error_description)) || String(e);
-    const mapa = [
-      [/Invalid login credentials/i, 'E-mail ou senha incorretos.'],
-      [/Email not confirmed/i, 'Confirme seu e-mail pelo link que enviamos antes de entrar.'],
-      [/User already registered/i, 'Este e-mail já tem cadastro. Use "Entrar" ou "Esqueci a senha".'],
-      [/Password should be at least/i, 'A senha precisa ter pelo menos 8 caracteres.'],
-      [/rate limit/i, 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'],
-      [/Failed to fetch|NetworkError|Load failed/i, 'Sem conexão com o servidor. Verifique a internet e tente de novo.'],
-      [/acompanhamentos_slug_key/i, 'Este link já é de outra paciente. Escolha outro.'],
-      [/acompanhamentos_slug_check/i, 'Use de 2 a 40 letras ou números, começando por uma letra.'],
-      [/violates foreign key.*consultas/i, 'Esta paciente ou clínica tem consultas registradas e não pode ser excluída.'],
-      [/violates foreign key/i, 'Há registros ligados a este item; ele não pode ser excluído.']
-    ];
-    for (const [re, t] of mapa) if (re.test(m)) return new Error(t);
-    return new Error(m);
-  }
 
   /* ---------------- Demonstração (navegador) ---------------- */
   function demoDB() {
@@ -325,7 +258,7 @@
       async verificar() { return tick({ ativa: true }); },
       async encerrar() { sessaoDemo = null; return tick({ ok: true }); },
       async assinar(bytes) { const d = load(); return tick({ pdf: bytes, provedor: 'teste', em: agora(), assinante: { nome: [d.perfil.tratamento, d.perfil.nome].filter(Boolean).join(' '), cpf: '' } }); },
-      urlValidacao: id => `https://exemplo.supabase.co/functions/v1/receita/${id}`
+      urlValidacao: id => `${location.origin}/receita/${id}`
     };
     const cid = {
       async buscar(termo) {
@@ -501,7 +434,6 @@
     };
   }
 
-  const usarSupabase = !!(cfg.SUPABASE_URL && cfg.SUPABASE_KEY && window.supabase);
-  window.DB = usarSupabase ? supabaseDB() : demoDB();
+  window.DB = cfg.SERVIDOR === true ? apiDB() : demoDB();
   window.DB.uuid = uuid;
 })();

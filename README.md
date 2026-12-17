@@ -2,41 +2,38 @@
 
 App web de prontuário e receituário (Ginecologia e Reprodução): login, pacientes por clínica, consultas organizadas, modelos e PDFs com a logomarca.
 
-Funciona no celular, tablet e computador. Site estático (HTML, CSS e JavaScript) com banco e login no Supabase.
+Funciona no celular, tablet e computador. Tudo fica no **Netlify**: o site (HTML, CSS e JavaScript), o banco
+(Netlify Database, Postgres), o login (Netlify Identity), os PDFs (Netlify Blobs) e as funções do servidor
+(`/api` e `/receita`).
 
-## 1. Criar o banco (Supabase) — 5 minutos
-1. Em https://supabase.com crie um projeto (de preferência na conta da própria
-   Dra. Ana Paula, região **South America (São Paulo)**).
-2. Abra **SQL Editor → New query**, cole todo o arquivo `supabase/schema.sql` e clique **Run**.
-   Depois rode `supabase/cid10_importar.sql` para carregar a CID-10.
-   Ele cria as tabelas e a segurança (cada usuária só enxerga os próprios dados;
-   consulta finalizada não pode ser alterada nem apagada — só recebe adendos).
-3. Em **Project Settings → API** copie o *Project URL* e a chave *publishable* (ou *anon public*)
-   e cole em `config.js`:
-   ```js
-   SUPABASE_URL: 'https://xxxx.supabase.co',
-   SUPABASE_KEY: 'sb_publishable_...'
-   ```
-   Essa chave pode ficar no site: quem protege os dados são as regras de segurança do banco.
+## 1. Como funciona
+- O navegador só conversa com `/api` (pasta `netlify/functions` + `server/`). O servidor confere quem está
+  logada e toda consulta ao banco é presa à conta dela: uma conta nunca alcança os dados de outra.
+- O banco é criado pelas migrações em `netlify/database/migrations/`, aplicadas pelo Netlify a cada
+  publicação, na ordem dos nomes. **Nunca edite uma migração já publicada**: crie um arquivo novo com a mudança.
+- Cada *Deploy Preview* (pull request) ganha um banco separado, para testar sem mexer nos dados reais.
+- Login: cookies HttpOnly do Netlify Identity (o navegador nunca vê os tokens). O token vale 1 hora e é
+  renovado sozinho; a sessão dura até 60 dias sem uso.
 
-## 2. Publicar o site
-É um site estático (só arquivos). Qualquer uma destas opções serve:
-- **Netlify Drop**: arraste a pasta inteira em https://app.netlify.com/drop
-- **Vercel** ou **GitHub Pages**: suba a pasta num repositório e publique.
-Depois aponte um domínio próprio, se quiser.
+## 2. Publicar (uma vez)
+1. No Netlify, em **Project configuration → Database**, crie o banco do site.
+2. Em **Project configuration → Identity**, ative o Identity e deixe **Registration: Invite only**.
+   Convide a médica em **Identity → Invite users**: ela recebe o e-mail, abre o link e cria a senha.
+3. Publique pelo GitHub (o `netlify.toml` já diz o que fazer: `npm run build` → pasta `dist/`).
 
-O link curto de cada paciente (`site/anapmv`, ver *Acompanhamento online*) usa o arquivo `_redirects`, que o
-Netlify lê sozinho. Em outra hospedagem, crie a regra equivalente: qualquer endereço de um nível só que
-não seja um arquivo abre `paciente.html`.
+O link curto de cada paciente (`site/anapmv`, ver *Acompanhamento online*) usa o arquivo `_redirects`.
 
-## 3. Ajustes de login no Supabase
-- **Authentication → URL Configuration**: em *Site URL* coloque o endereço do site
-  (para os e-mails de confirmação e de "esqueci a senha" voltarem ao lugar certo).
-- Depois que a Dra. Ana Paula criar a conta dela, desligue novos cadastros em
-  **Authentication → Sign In / Providers → Email → Allow new users to sign up** (recomendado).
+## 3. Rodar e testar no computador
+```bash
+npm install
+npm test          # servidor: login, prontuário, isolamento entre contas, PDFs, QR, e-mail, assinatura, importação
+npm run dev       # app inteiro em http://localhost:8888 com banco em memória e login de teste
+```
+O `npm run dev` nunca toca os dados reais. Com o `config.js` vazio, o app abre em **modo demonstração**
+(dados só no navegador) — é assim que rodam os testes de tela em `testes/*.py`.
 
 ## 4. Primeiro uso
-1. Criar conta (nome, CRM e UF) e entrar.
+1. Abrir o link do convite (e-mail do Netlify), criar a senha e entrar.
 2. **Perfil**: conferir nome, CRM, RQE e escolher A4 ou A5. Use "Ver modelo do receituário".
 3. **Clínicas**: cadastrar cada local de atendimento (nome, endereço e telefone saem no PDF).
 4. **Pacientes → Nova paciente** → vincular às clínicas → **Nova consulta**.
@@ -87,9 +84,8 @@ não seja um arquivo abre `paciente.html`.
 ## Envio por e-mail (configuração única)
 1. Crie uma conta em https://resend.com e verifique um domínio seu (ex.: consultorio.seudominio.com.br).
 2. Gere uma API key.
-3. No Supabase: **Edge Functions → Secrets** e crie `RESEND_API_KEY` (a chave) e `EMAIL_REMETENTE`
-   (ex.: `Dra. Ana Paula Vianna <consultorio@seudominio.com.br>`).
-A função `enviar-documentos` (pasta `supabase/functions`) já está publicada no projeto.
+3. No Netlify: **Project configuration → Environment variables**, crie `RESEND_API_KEY` (a chave, marcada
+   como segredo, escopo *Functions*) e `EMAIL_REMETENTE` (ex.: `Dra. Ana Paula Vianna <consultorio@seudominio.com.br>`).
 
 ## Folhetos de orientação por protocolo
 Em **Modelos → Folhetos de orientação** ficam os folhetos prontos (inseminação, coito programado,
@@ -203,14 +199,13 @@ Sem marcar, continua saindo o receituário próprio, para imprimir e assinar à 
 Medicamentos de controle especial seguem na plataforma do CFM (integração obrigatória ao SNCR/Anvisa).
 
 **Configuração (uma vez):**
-1. Rodar `supabase/migracao_v4.sql` no SQL Editor (ou o `schema.sql` inteiro — é idempotente).
-2. Publicar as funções `assinar-documento` (com verificação de JWT) e `receita`
-   (**sem** verificação de JWT — é o endereço público do QR Code).
-3. Pedir à Valid o acesso à API de integração do VIDaaS (formulário “Solicitar Acesso para API de
-   Integração” em validcertificadora.com.br/pages/vidaas-health, pede CNPJ) e cadastrar os segredos
-   `VIDAAS_CLIENT_ID` e `VIDAAS_CLIENT_SECRET` em **Edge Functions → Secrets**.
-4. No app: **Perfil → Assinatura digital** → certificado VIDaaS + CPF → **Autorizar agora**
+1. Pedir à Valid o acesso à API de integração do VIDaaS (formulário “Solicitar Acesso para API de
+   Integração” em validcertificadora.com.br/pages/vidaas-health, pede CNPJ) e cadastrar
+   `VIDAAS_CLIENT_ID` e `VIDAAS_CLIENT_SECRET` nas variáveis de ambiente do Netlify (escopo *Functions*).
+2. No app: **Perfil → Assinatura digital** → certificado VIDaaS + CPF → **Autorizar agora**
    (aprovação no app VIDaaS do celular; vale pelo período escolhido, de 1 hora a 7 dias).
+
+O QR Code dos documentos assinados aponta para `site/receita/<id>` (função `netlify/functions/receita.mjs`).
 
 Para testar o fluxo antes das credenciais da Valid, dá para cadastrar um certificado de teste
 (`ASSINATURA_TESTE_CHAVE` em PKCS#8 PEM e `ASSINATURA_TESTE_CERT` em PEM) — o PDF sai com a marca
@@ -251,23 +246,26 @@ Fica numa aba só, **Financeiro**, no menu — quem não usa o site para isso n�
 - **Orientações** (folhetos com datas calculadas) e **Orçamento** também saem com a mesma identidade visual.
 
 ## Guarda do prontuário
-O prontuário deve ser guardado por no mínimo 20 anos (Lei 13.787/2018). No plano gratuito
-do Supabase não há backup automático: use **Perfil → Baixar cópia de segurança**
-periodicamente, ou assine o plano Pro (backup diário).
+O prontuário deve ser guardado por no mínimo 20 anos (Lei 13.787/2018). Use **Perfil → Baixar cópia de
+segurança** periodicamente e guarde o arquivo em lugar seguro.
 
 ## Estrutura
 - `index.html`, `styles.css`, `app.js` — interface
 - `pdf.js` — geração dos documentos em PDF (receituário, exames, atestado, folhetos, orçamento, registro, livreto do ciclo)
 - `ciclo.js` — calendário do ciclo ou do tratamento (dias, doses, controles e punção) usado no acompanhamento online
 - `paciente.html` + `portal.js` — página da paciente (PIN e painel); `_redirects` faz o link curto `site/<nome-iniciais>`
-- `data.js` — acesso ao banco (Supabase) ou modo demonstração
-- `config.js` — URL e chave pública do Supabase
+- `data.js` — acesso ao servidor (`/api`) ou modo demonstração
+- `config.js` — `SERVIDOR: true` liga o servidor; vazio = demonstração
 - `modelos-base.js` — modelos básicos de atestado
 - `assets.js` — fontes e logomarca embutidas para o PDF (gerado a partir de `assets/`)
-- `supabase/schema.sql` — tabelas e regras de segurança do banco (`migracao_v4.sql`: só as novidades)
-- `supabase/functions/` — `enviar-documentos` (e-mail), `assinar-documento` (assinatura ICP-Brasil), `receita` (QR Code), `_shared/pdf-assinatura.ts`
+- `server/` — código do servidor: `api.mjs` (rotas), `ops.mjs` (operações de dados), `identidade.mjs` (login),
+  `assinatura.mjs` + `pdf-assinatura.mjs` (ICP-Brasil), `receita.mjs` (QR Code), `importar.mjs` (cópia única do Supabase)
+- `netlify/functions/` — `api.mjs` (`/api/*`) e `receita.mjs` (`/receita/*`)
+- `netlify/database/migrations/` — banco (tabelas, gatilhos do prontuário, funções da página da paciente, CID-10)
+- `scripts/build.mjs` — copia o site para `dist/`; `scripts/dev.mjs` — servidor local de teste
+- `supabase/` — banco antigo (Supabase), mantido como referência até o fim da migração
 - `vendor/qrcode.js` — gerador de QR Code (MIT, Kazuhiko Arase)
 - `vendor/pdf-lib.min.js` — junta PDFs no navegador (MIT, Andrew Dillon), carregado só quando usado
 
 ## Créditos
-Fontes Cormorant Garamond e Jost (SIL Open Font License). Bibliotecas jsPDF e supabase-js (licença MIT).
+Fontes Cormorant Garamond e Jost (SIL Open Font License). Bibliotecas jsPDF, pdf-lib, pkijs, asn1js e node-postgres (licenças MIT/BSD).

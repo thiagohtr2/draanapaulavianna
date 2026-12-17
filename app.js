@@ -3286,7 +3286,7 @@
       <section class="card"><h2 style="font-size:1.5rem;margin-bottom:8px">Medicamentos e modelos</h2><p class="muted small">Seu banco de medicamentos, receitas padrão, pacotes de exames, atestados e textos padrão ficam em <a href="#modelos">Modelos</a>.</p></section>
       <section class="card">
         <h2 style="font-size:1.5rem;margin-bottom:8px">Dados e segurança</h2>
-        <p class="muted small">${DB.modo === 'demo' ? 'Modo demonstração: os dados ficam só neste navegador.' : `Conectado ao banco seguro (Supabase). Conta: ${esc(S.user.email)}.`} O prontuário deve ser guardado por no mínimo 20 anos (Lei 13.787/2018); baixe cópias de segurança periodicamente.</p>
+        <p class="muted small">${DB.modo === 'demo' ? 'Modo demonstração: os dados ficam só neste navegador.' : `Conectado ao banco seguro do consultório. Conta: ${esc(S.user.email)}.`} O prontuário deve ser guardado por no mínimo 20 anos (Lei 13.787/2018); baixe cópias de segurança periodicamente.</p>
         <div class="actions" style="margin-top:12px"><button class="btn btn-ghost" data-x="backup">${ICON.download}Baixar cópia de segurança</button>${DB.modo === 'demo' ? `<button class="btn btn-quiet" data-x="reset">Restaurar dados de exemplo</button>` : ''}<button class="btn btn-danger" data-x="sair">${ICON.logout}Sair da conta</button></div>
       </section>`;
     const statusAssinatura = async () => {
